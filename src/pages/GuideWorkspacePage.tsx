@@ -249,6 +249,8 @@ export const GuideWorkspacePage: React.FC = () => {
   const [activeStepIndex, setActiveStepIndex] = useState<number | null>(0);
   const [mapPickTarget, setMapPickTarget] = useState<MapPickTarget>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isLoadingConversation, setIsLoadingConversation] =
+    useState<boolean>(false);
 
   // 챗봇·아티팩트 레이아웃 상태
   const [activeSection, setActiveSection] = useState<NavSectionKey>('chat');
@@ -415,6 +417,7 @@ export const GuideWorkspacePage: React.FC = () => {
     chatSessionVersionRef.current += 1;
     requestIdRef.current += 1;
     setIsLoading(false);
+    setIsLoadingConversation(false);
     setMessages([]);
     setActiveConversationId(null);
     setActiveCards([]);
@@ -456,7 +459,8 @@ export const GuideWorkspacePage: React.FC = () => {
 
   const handleSelectConversation = async (convId: number) => {
     const sessionVer = ++chatSessionVersionRef.current;
-    setIsLoading(true);
+    setIsLoading(false);
+    setIsLoadingConversation(true);
     setActiveSection('chat');
     try {
       const detail = await fetchConversationDetail(convId);
@@ -489,7 +493,7 @@ export const GuideWorkspacePage: React.FC = () => {
       }
     } finally {
       if (sessionVer === chatSessionVersionRef.current) {
-        setIsLoading(false);
+        setIsLoadingConversation(false);
       }
     }
   };
@@ -501,6 +505,7 @@ export const GuideWorkspacePage: React.FC = () => {
       if (activeConversationId === convId) {
         chatSessionVersionRef.current += 1;
         setIsLoading(false);
+        setIsLoadingConversation(false);
         setActiveConversationId(null);
         setMessages([]);
         setActiveCards([]);
@@ -1042,6 +1047,7 @@ export const GuideWorkspacePage: React.FC = () => {
     if (section === 'chat') {
       chatSessionVersionRef.current += 1;
       setIsLoading(false);
+      setIsLoadingConversation(false);
       setActiveConversationId(null);
       setMessages([]);
       setArtifact(null);
@@ -1365,6 +1371,7 @@ export const GuideWorkspacePage: React.FC = () => {
         mobileChatTitle={artifactTitle}
         showRouteOptions={artifact === 'map'}
         isLoading={isLoading}
+        isLoadingConversation={isLoadingConversation}
         useMock={useMock}
         isAuthenticated={currentUser !== null}
         authLoading={authLoading}

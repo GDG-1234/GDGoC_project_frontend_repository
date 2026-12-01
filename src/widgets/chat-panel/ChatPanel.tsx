@@ -28,6 +28,7 @@ interface ChatPanelProps {
   mobileChatTitle: string;
   showRouteOptions: boolean;
   isLoading: boolean;
+  isLoadingConversation?: boolean;
   useMock: boolean;
   isAuthenticated: boolean;
   authLoading: boolean;
@@ -100,6 +101,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   mobileChatTitle,
   showRouteOptions,
   isLoading,
+  isLoadingConversation = false,
   useMock,
   isAuthenticated,
   authLoading,
@@ -123,6 +125,8 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages.length, isLoading]);
 
+  const isInputBusy = isLoading || isLoadingConversation;
+
   const composerPlaceholder = isAuthenticated
     ? '학식, 공지, 캠퍼스 생활 무엇이든 물어보세요'
     : '어디로 가볼까요? (AI 채팅·저장은 Google 로그인)';
@@ -130,6 +134,11 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   if (messages.length === 0) {
     return (
       <main className="chat-main empty-chat">
+        {isLoadingConversation && (
+          <div className="conversation-loading-bar" role="status">
+            대화 내용을 불러오고 있어요...
+          </div>
+        )}
         <div className="empty-content">
           <h1>
             캠퍼스에서 무엇을
@@ -165,7 +174,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
           )}
 
           <Composer
-            disabled={isLoading}
+            disabled={isInputBusy}
             placeholder={composerPlaceholder}
             onSubmit={onSendMessage}
           />
@@ -175,7 +184,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                 key={item.label}
                 type="button"
                 onClick={() => onSendMessage(item.label)}
-                disabled={isLoading}
+                disabled={isInputBusy}
               >
                 <Icon name={item.icon} size={18} />
                 <span>{item.label}</span>
@@ -196,6 +205,11 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   return (
     <main className="chat-main conversation">
       <div className="mobile-chat-title">{mobileChatTitle}</div>
+      {isLoadingConversation && (
+        <div className="conversation-loading-bar" role="status">
+          대화 내용을 불러오고 있어요...
+        </div>
+      )}
       <div className="messages" role="log" aria-live="polite">
         {messages.map((msg) =>
           msg.role === 'user' ? (
@@ -280,7 +294,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                         type="button"
                         className="assistant-suggestion-chip"
                         onClick={() => onSendMessage(s)}
-                        disabled={isLoading}
+                        disabled={isInputBusy}
                       >
                         {s}
                       </button>
@@ -292,7 +306,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
           )
         )}
 
-        {isLoading && (
+        {isLoading && !isLoadingConversation && (
           <div className="assistant-message">
             <span className="assistant-avatar" aria-hidden="true">
               A
@@ -347,7 +361,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
         )}
         <Composer
           compact
-          disabled={isLoading}
+          disabled={isInputBusy}
           placeholder={composerPlaceholder}
           onSubmit={onSendMessage}
         />
