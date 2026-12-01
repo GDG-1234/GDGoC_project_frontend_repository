@@ -1,32 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  BuildingDetailResponse,
-  PlaceSummary,
-  RouteMode,
-  RouteResponse,
-} from '../../shared/types/api';
-import { ChatCard } from '../../shared/types/portal';
+import { RouteMode } from '../../shared/types/api';
+import type { ChatArtifactPayload } from '../../shared/types/ui';
 import { Icon, type IconName } from '../../shared/ui/Icon';
 
-export interface ChatArtifactPayload {
-  id: string;
-  kind: 'ROUTE' | 'BUILDING' | 'NOTICE' | 'CARDS';
-  title: string;
-  fromPlace?: PlaceSummary | null;
-  toPlace?: PlaceSummary | null;
-  routeResult?: RouteResponse | null;
-  mode?: RouteMode;
-  avoidRoad?: boolean;
-  avoidStairs?: boolean;
-  buildingDetail?: BuildingDetailResponse | null;
-  cards?: ChatCard[];
-}
+export type { ChatArtifactPayload };
 
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
   artifact?: ChatArtifactPayload;
+  artifacts?: ChatArtifactPayload[];
   suggestions?: string[];
   isError?: boolean;
   canFallbackToMock?: boolean;
@@ -44,6 +28,7 @@ interface ChatPanelProps {
   mobileChatTitle: string;
   showRouteOptions: boolean;
   isLoading: boolean;
+  isLoadingConversation?: boolean;
   useMock: boolean;
   isAuthenticated: boolean;
   authLoading: boolean;
@@ -116,6 +101,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   mobileChatTitle,
   showRouteOptions,
   isLoading,
+  isLoadingConversation = false,
   useMock,
   isAuthenticated,
   authLoading,
@@ -139,6 +125,8 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages.length, isLoading]);
 
+  const isInputBusy = isLoading || isLoadingConversation;
+
   const composerPlaceholder = isAuthenticated
     ? '학식, 공지, 캠퍼스 생활 무엇이든 물어보세요'
     : '어디로 가볼까요? (AI 채팅·저장은 Google 로그인)';
@@ -146,6 +134,11 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   if (messages.length === 0) {
     return (
       <main className="chat-main empty-chat">
+        {isLoadingConversation && (
+          <div className="conversation-loading-bar" role="status">
+            대화 내용을 불러오고 있어요...
+          </div>
+        )}
         <div className="empty-content">
           <h1>
             캠퍼스에서 무엇을
@@ -181,7 +174,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
           )}
 
           <Composer
-            disabled={isLoading}
+            disabled={isInputBusy}
             placeholder={composerPlaceholder}
             onSubmit={onSendMessage}
           />
@@ -191,7 +184,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                 key={item.label}
                 type="button"
                 onClick={() => onSendMessage(item.label)}
-                disabled={isLoading}
+                disabled={isInputBusy}
               >
                 <Icon name={item.icon} size={18} />
                 <span>{item.label}</span>
@@ -212,6 +205,11 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   return (
     <main className="chat-main conversation">
       <div className="mobile-chat-title">{mobileChatTitle}</div>
+      {isLoadingConversation && (
+        <div className="conversation-loading-bar" role="status">
+          대화 내용을 불러오고 있어요...
+        </div>
+      )}
       <div className="messages" role="log" aria-live="polite">
         {messages.map((msg) =>
           msg.role === 'user' ? (
@@ -243,33 +241,50 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                   </div>
                 )}
 
-                {msg.artifact && (
-                  <button
-                    type="button"
-                    className={
-                      isArtifactOpen && activeArtifactId === msg.artifact.id
-                        ? 'inline-action active'
-                        : 'inline-action'
-                    }
-                    onClick={() => msg.artifact && onOpenArtifact(msg.artifact)}
-                  >
-                    <Icon
-                      name={
-                        msg.artifact.kind === 'NOTICE' ||
-                        msg.artifact.kind === 'CARDS'
-                          ? 'notice'
-                          : 'map'
+                {(() => {
+                  const actionArtifacts =
+                    msg.artifacts && msg.artifacts.length > 0
+                      ? msg.artifacts
+                      : msg.artifact
+                        ? [msg.artifact]
+                        : [];
+                  if (actionArtifacts.length === 0) return null;
+                  const renderButton = (item: ChatArtifactPayload) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={
+                        isArtifactOpen && activeArtifactId === item.id
+                          ? 'inline-action active'
+                          : 'inline-action'
                       }
-                      size={17}
-                    />
-                    <span>
-                      {msg.artifact.kind === 'ROUTE'
-                        ? `지도에서 코스 보기 (${msg.artifact.title})`
-                        : msg.artifact.title}
-                    </span>
-                    <Icon name="arrow" size={16} />
-                  </button>
-                )}
+                      onClick={() => onOpenArtifact(item)}
+                    >
+                      <Icon
+                        name={
+                          item.kind === 'NOTICE' || item.kind === 'CARDS'
+                            ? 'notice'
+                            : 'map'
+                        }
+                        size={17}
+                      />
+                      <span>
+                        {item.kind === 'ROUTE'
+                          ? `지도에서 코스 보기 (${item.title})`
+                          : item.title}
+                      </span>
+                      <Icon name="arrow" size={16} />
+                    </button>
+                  );
+                  if (actionArtifacts.length === 1) {
+                    return renderButton(actionArtifacts[0]);
+                  }
+                  return (
+                    <div className="inline-actions">
+                      {actionArtifacts.map(renderButton)}
+                    </div>
+                  );
+                })()}
 
                 {msg.suggestions && msg.suggestions.length > 0 && (
                   <div className="assistant-suggestions">
@@ -279,7 +294,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                         type="button"
                         className="assistant-suggestion-chip"
                         onClick={() => onSendMessage(s)}
-                        disabled={isLoading}
+                        disabled={isInputBusy}
                       >
                         {s}
                       </button>
@@ -291,7 +306,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
           )
         )}
 
-        {isLoading && (
+        {isLoading && !isLoadingConversation && (
           <div className="assistant-message">
             <span className="assistant-avatar" aria-hidden="true">
               A
@@ -346,7 +361,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
         )}
         <Composer
           compact
-          disabled={isLoading}
+          disabled={isInputBusy}
           placeholder={composerPlaceholder}
           onSubmit={onSendMessage}
         />

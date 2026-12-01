@@ -528,6 +528,28 @@ button {
   background: #333;
 }
 
+.conversation-loading-bar {
+  align-self: center;
+  margin-top: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--bg-subtle, #f4f4f5);
+  color: var(--muted, #71717a);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.inline-actions .inline-action {
+  margin-top: 0;
+}
+
 .inline-action {
   display: inline-flex;
   align-items: center;

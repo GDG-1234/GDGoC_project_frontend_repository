@@ -2,6 +2,12 @@
 // 인증 · 채팅 · 답변 카드(포털) API TypeScript 인터페이스 정의
 // ============================================================================
 
+import type {
+  BuildingDetailResponse,
+  RouteRequest,
+  RouteResponse,
+} from './api';
+
 export type PortalErrorCode =
   | 'VALIDATION_ERROR'
   | 'UNAUTHORIZED'
@@ -76,6 +82,13 @@ export interface NoticeDetailCardUi {
   url: string;
   attachments: NoticeAttachment[];
 }
+
+export interface NavigationRouteCardUi {
+  request: RouteRequest;
+  route: RouteResponse;
+}
+
+export type NavigationBuildingCardUi = BuildingDetailResponse;
 
 export interface ChatCard {
   toolName: string;

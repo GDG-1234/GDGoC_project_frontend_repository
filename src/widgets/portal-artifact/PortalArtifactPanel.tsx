@@ -22,7 +22,23 @@ interface PortalArtifactPanelProps {
   onSelectPrompt: (prompt: string) => void;
 }
 
+function toSafeExternalUrl(raw?: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function renderCafeteriaCard(ui: CafeteriaMenuCardUi, idx: number) {
+  const safeUrl = toSafeExternalUrl(ui.url);
   return (
     <section key={`cafeteria-${idx}`} className="portal-card">
       <div className="portal-card-head">
@@ -59,9 +75,9 @@ function renderCafeteriaCard(ui: CafeteriaMenuCardUi, idx: number) {
         ))}
       </div>
 
-      {ui.url && (
+      {safeUrl && (
         <a
-          href={ui.url}
+          href={safeUrl}
           target="_blank"
           rel="noopener noreferrer"
           className="portal-ext-link"
@@ -89,23 +105,41 @@ function renderNoticeSearchCard(ui: NoticeSearchCardUi, idx: number) {
         <p className="portal-card-note">조건에 맞는 공지가 없습니다.</p>
       ) : (
         <div className="portal-notice-items">
-          {notices.map((notice) => (
-            <a
-              key={`${notice.board}-${notice.articleId}`}
-              href={notice.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="portal-notice-link"
-            >
-              <div className="portal-notice-meta">
-                <b>{notice.board}</b>
-                {notice.pinned && <span className="portal-pin-badge">고정</span>}
-                <small>{notice.date}</small>
-                {notice.views !== undefined && <small>조회 {notice.views}</small>}
-              </div>
-              <strong>{notice.title}</strong>
-            </a>
-          ))}
+          {notices.map((notice) => {
+            const safeNoticeUrl = toSafeExternalUrl(notice.url);
+            const content = (
+              <>
+                <div className="portal-notice-meta">
+                  <b>{notice.board}</b>
+                  {notice.pinned && <span className="portal-pin-badge">고정</span>}
+                  <small>{notice.date}</small>
+                  {notice.views !== undefined && <small>조회 {notice.views}</small>}
+                </div>
+                <strong>{notice.title}</strong>
+              </>
+            );
+            if (!safeNoticeUrl) {
+              return (
+                <div
+                  key={`${notice.board}-${notice.articleId}`}
+                  className="portal-notice-link"
+                >
+                  {content}
+                </div>
+              );
+            }
+            return (
+              <a
+                key={`${notice.board}-${notice.articleId}`}
+                href={safeNoticeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="portal-notice-link"
+              >
+                {content}
+              </a>
+            );
+          })}
         </div>
       )}
     </section>
@@ -113,6 +147,7 @@ function renderNoticeSearchCard(ui: NoticeSearchCardUi, idx: number) {
 }
 
 function renderNoticeDetailCard(ui: NoticeDetailCardUi, idx: number) {
+  const safeDetailUrl = toSafeExternalUrl(ui.url);
   return (
     <section key={`notice-detail-${idx}`} className="portal-card">
       <div className="portal-card-head">
@@ -126,24 +161,37 @@ function renderNoticeDetailCard(ui: NoticeDetailCardUi, idx: number) {
       {ui.attachments && ui.attachments.length > 0 && (
         <div className="portal-attachments">
           <span className="portal-attachments-label">첨부파일</span>
-          {ui.attachments.map((file, fIdx) => (
-            <a
-              key={`${file.name}-${fIdx}`}
-              href={file.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="portal-attachment-link"
-            >
-              <span>{file.name}</span>
-              <Icon name="external" size={14} />
-            </a>
-          ))}
+          {ui.attachments.map((file, fIdx) => {
+            const safeFileUrl = toSafeExternalUrl(file.url);
+            if (!safeFileUrl) {
+              return (
+                <span
+                  key={`${file.name}-${fIdx}`}
+                  className="portal-attachment-link"
+                >
+                  <span>{file.name}</span>
+                </span>
+              );
+            }
+            return (
+              <a
+                key={`${file.name}-${fIdx}`}
+                href={safeFileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="portal-attachment-link"
+              >
+                <span>{file.name}</span>
+                <Icon name="external" size={14} />
+              </a>
+            );
+          })}
         </div>
       )}
 
-      {ui.url && (
+      {safeDetailUrl && (
         <a
-          href={ui.url}
+          href={safeDetailUrl}
           target="_blank"
           rel="noopener noreferrer"
           className="portal-ext-link"
