@@ -1750,16 +1750,6 @@ button {
     }
   }
 
-  .app-shell.artifact-open .conversation {
-    height: 45%;
-    border-bottom: 1px solid var(--line);
-  }
-  .app-shell.artifact-open .empty-chat {
-    display: none;
-  }
-  .app-shell.artifact-open .empty-chat ~ .artifact {
-    height: calc(100dvh - 58px);
-  }
   .mobile-chat-title {
     display: block;
     padding: 12px 18px 8px;
@@ -1794,7 +1784,12 @@ button {
   }
 
   .artifact {
-    height: 55%;
+    position: fixed;
+    top: 58px;
+    left: 0;
+    right: 0;
+    height: calc(100dvh - 58px);
+    z-index: 1300;
     width: 100%;
     min-width: 0;
     max-width: none;
@@ -1822,14 +1817,6 @@ button {
   }
   .primary-button {
     height: 38px;
-  }
-  .notice-artifact {
-    position: fixed;
-    top: 58px;
-    left: 0;
-    right: 0;
-    height: calc(100dvh - 58px);
-    z-index: 1300;
   }
 }
 
@@ -3051,15 +3038,6 @@ button {
 }
 
 @media (max-width: 760px) {
-  .timetable-artifact {
-    position: fixed;
-    top: 58px;
-    left: 0;
-    right: 0;
-    height: calc(100dvh - 58px);
-    z-index: 1300;
-  }
-
   .timetable-body {
     padding: 12px 14px 20px;
   }
