@@ -5,6 +5,7 @@ import {
   resolveBuildingByQuery,
   resolvePlaceByQuery,
 } from '../features/chat-assistant/parseCampusQuery';
+import { buildArtifactsFromCards } from '../features/chat-assistant/navigationCards';
 import {
   ApiClientError,
   calculateRoute,
@@ -40,6 +41,7 @@ import {
   BuildingSummary,
   MapInfoResponse,
   PlaceSummary,
+  Point,
   RouteMode,
   RouteResponse,
 } from '../shared/types/api';
@@ -110,33 +112,17 @@ function createId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-function getCardsArtifactTitle(cards: ChatCard[]): string {
-  const first = cards[0]?.toolName;
-  if (first === 'cafeteria_get_menu') return '학식 메뉴 보기';
-  if (first === 'notice_search') return '학교 공지 검색 결과 보기';
-  if (first === 'notice_get_detail') return '학교 공지 상세 보기';
-  return '답변 상세 카드 보기';
-}
-
-function buildCardsArtifact(
-  cards: ChatCard[],
-  messageId: number
-): ChatArtifactPayload | undefined {
-  if (!cards || cards.length === 0) return undefined;
-  return {
-    id: `cards-${messageId}`,
-    kind: 'CARDS',
-    title: getCardsArtifactTitle(cards),
-    cards,
-  };
-}
-
-function mapServerMessage(msg: MessageResponse): ChatMessage {
+function mapServerMessage(
+  msg: MessageResponse,
+  fallbackCenter?: Point
+): ChatMessage {
+  const artifacts = buildArtifactsFromCards(msg.cards, msg.id, fallbackCenter);
   return {
     id: `srv-${msg.id}`,
     role: msg.role,
     text: msg.content,
-    artifact: buildCardsArtifact(msg.cards, msg.id),
+    artifact: artifacts[0],
+    artifacts: artifacts.length > 1 ? artifacts : undefined,
   };
 }
 
@@ -476,11 +462,20 @@ export const GuideWorkspacePage: React.FC = () => {
       const detail = await fetchConversationDetail(convId);
       if (sessionVer !== chatSessionVersionRef.current) return;
       setActiveConversationId(detail.id);
-      setMessages(detail.messages.map(mapServerMessage));
+      setMessages(
+        detail.messages.map((m) => mapServerMessage(m, mapInfo.defaultCenter))
+      );
       setArtifactTitle(detail.title);
       setArtifactSubtitle(null);
       setActiveCards([]);
       setActiveCardsTitle(undefined);
+      setFromPlace(null);
+      setToPlace(null);
+      setRouteResult(null);
+      setSelectedBuilding(null);
+      setActiveArtifactId(null);
+      setIsStepsSheetOpen(false);
+      setMapPickTarget(null);
       setArtifact(null);
     } catch (err) {
       if (sessionVer !== chatSessionVersionRef.current) return;
@@ -510,7 +505,15 @@ export const GuideWorkspacePage: React.FC = () => {
         setMessages([]);
         setActiveCards([]);
         setActiveCardsTitle(undefined);
-        if (artifact === 'notice') {
+        setFromPlace(null);
+        setToPlace(null);
+        setRouteResult(null);
+        setSelectedBuilding(null);
+        setActiveArtifactId(null);
+        setArtifactSubtitle(null);
+        setIsStepsSheetOpen(false);
+        setMapPickTarget(null);
+        if (artifact === 'notice' || artifact === 'map') {
           setArtifact(null);
         }
       }
@@ -767,8 +770,11 @@ export const GuideWorkspacePage: React.FC = () => {
           void refreshConversations();
           return;
         }
-        const userMsg = mapServerMessage(res.userMessage);
-        const assistantMsg = mapServerMessage(res.assistantMessage);
+        const userMsg = mapServerMessage(res.userMessage, mapInfo.defaultCenter);
+        const assistantMsg = mapServerMessage(
+          res.assistantMessage,
+          mapInfo.defaultCenter
+        );
 
         setMessages((prev) => [
           ...prev.filter((m) => m.id !== optimisticId),
@@ -777,12 +783,9 @@ export const GuideWorkspacePage: React.FC = () => {
         ]);
         setRemainingToday(res.remainingToday);
 
-        if (assistantMsg.artifact && assistantMsg.artifact.cards) {
-          setActiveCards(assistantMsg.artifact.cards);
-          setActiveCardsTitle(assistantMsg.artifact.title);
-          setActiveArtifactId(assistantMsg.artifact.id);
-          setActiveSection('notice');
-          setArtifact('notice');
+        if (assistantMsg.artifact) {
+          registerArtifact(assistantMsg.artifact);
+          handleOpenArtifact(assistantMsg.artifact);
         }
 
         void refreshConversations();
@@ -1014,6 +1017,7 @@ export const GuideWorkspacePage: React.FC = () => {
       payload.fromPlace &&
       payload.toPlace
     ) {
+      requestIdRef.current += 1;
       applyRouteState(
         payload.fromPlace,
         payload.toPlace,
@@ -1027,6 +1031,7 @@ export const GuideWorkspacePage: React.FC = () => {
       setActiveSection('saved');
       setSelectedBuilding(payload.buildingDetail);
       setArtifactTitle(`${payload.buildingDetail.name} 정보`);
+      setArtifactSubtitle(null);
       setArtifact('map');
     }
   };

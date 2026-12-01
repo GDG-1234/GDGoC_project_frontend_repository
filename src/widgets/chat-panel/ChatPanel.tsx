@@ -1,32 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  BuildingDetailResponse,
-  PlaceSummary,
-  RouteMode,
-  RouteResponse,
-} from '../../shared/types/api';
-import { ChatCard } from '../../shared/types/portal';
+import { RouteMode } from '../../shared/types/api';
+import type { ChatArtifactPayload } from '../../shared/types/ui';
 import { Icon, type IconName } from '../../shared/ui/Icon';
 
-export interface ChatArtifactPayload {
-  id: string;
-  kind: 'ROUTE' | 'BUILDING' | 'NOTICE' | 'CARDS';
-  title: string;
-  fromPlace?: PlaceSummary | null;
-  toPlace?: PlaceSummary | null;
-  routeResult?: RouteResponse | null;
-  mode?: RouteMode;
-  avoidRoad?: boolean;
-  avoidStairs?: boolean;
-  buildingDetail?: BuildingDetailResponse | null;
-  cards?: ChatCard[];
-}
+export type { ChatArtifactPayload };
 
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
   artifact?: ChatArtifactPayload;
+  artifacts?: ChatArtifactPayload[];
   suggestions?: string[];
   isError?: boolean;
   canFallbackToMock?: boolean;
@@ -243,33 +227,50 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                   </div>
                 )}
 
-                {msg.artifact && (
-                  <button
-                    type="button"
-                    className={
-                      isArtifactOpen && activeArtifactId === msg.artifact.id
-                        ? 'inline-action active'
-                        : 'inline-action'
-                    }
-                    onClick={() => msg.artifact && onOpenArtifact(msg.artifact)}
-                  >
-                    <Icon
-                      name={
-                        msg.artifact.kind === 'NOTICE' ||
-                        msg.artifact.kind === 'CARDS'
-                          ? 'notice'
-                          : 'map'
+                {(() => {
+                  const actionArtifacts =
+                    msg.artifacts && msg.artifacts.length > 0
+                      ? msg.artifacts
+                      : msg.artifact
+                        ? [msg.artifact]
+                        : [];
+                  if (actionArtifacts.length === 0) return null;
+                  const renderButton = (item: ChatArtifactPayload) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={
+                        isArtifactOpen && activeArtifactId === item.id
+                          ? 'inline-action active'
+                          : 'inline-action'
                       }
-                      size={17}
-                    />
-                    <span>
-                      {msg.artifact.kind === 'ROUTE'
-                        ? `지도에서 코스 보기 (${msg.artifact.title})`
-                        : msg.artifact.title}
-                    </span>
-                    <Icon name="arrow" size={16} />
-                  </button>
-                )}
+                      onClick={() => onOpenArtifact(item)}
+                    >
+                      <Icon
+                        name={
+                          item.kind === 'NOTICE' || item.kind === 'CARDS'
+                            ? 'notice'
+                            : 'map'
+                        }
+                        size={17}
+                      />
+                      <span>
+                        {item.kind === 'ROUTE'
+                          ? `지도에서 코스 보기 (${item.title})`
+                          : item.title}
+                      </span>
+                      <Icon name="arrow" size={16} />
+                    </button>
+                  );
+                  if (actionArtifacts.length === 1) {
+                    return renderButton(actionArtifacts[0]);
+                  }
+                  return (
+                    <div className="inline-actions">
+                      {actionArtifacts.map(renderButton)}
+                    </div>
+                  );
+                })()}
 
                 {msg.suggestions && msg.suggestions.length > 0 && (
                   <div className="assistant-suggestions">
