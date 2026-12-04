@@ -5,8 +5,8 @@ AI 코딩 도구(Claude Code, Cursor, Copilot, Antigravity 등)가 이 저장소
 
 ## 프로젝트
 
-- GDGoC 팀 1234 프론트엔드.
-- 스택: React 18, TypeScript, Vite
+- GDGoC 팀 1234 프론트엔드 (동국대 캠퍼스 AI 챗봇 · 2D 길안내 · 내 시간표 · 포털 아티팩트).
+- 스택: React 18, TypeScript, Vite, Zustand, TanStack Query, Tailwind CSS v4, Leaflet, Firebase Auth
 
 ## 자주 쓰는 명령
 
@@ -23,11 +23,11 @@ npm run preview      # 빌드 결과물 프리뷰
 
 ```text
 src/
-├── app/                  # 진입점(main.tsx), App.tsx, 전역 스타일(styles.css)
+├── app/                  # 진입점(main.tsx), App.tsx(QueryClientProvider), 전역 스타일(tailwind.css, styles.css)
 ├── pages/                # 페이지 레이아웃
-├── widgets/              # 독립적인 화면 블록 단위 (사이드바, 지도 뷰어 등)
-├── features/             # 유저 인터랙션 및 비즈니스 로직 (검색, 경로 탐색 등)
-└── shared/               # 공통 모듈 (api, data, types, ui)
+├── widgets/              # 독립적인 화면 블록 단위 (사이드바, 채팅, 지도 뷰어, 시간표 등)
+├── features/             # 유저 인터랙션 및 비즈니스 로직 (대화 파싱, 카드 변환 등)
+└── shared/               # 공통 모듈 (api, store, data, types, ui)
 ```
 
 ## 코드 규칙
@@ -35,6 +35,8 @@ src/
 - 계층 방향: `app → pages → widgets → features → shared`. 하위 계층에서 상위 계층을 import하지 않는다. 위젯끼리도 서로 import하지 않고, 공유하는 타입은 `shared/types`에 둔다.
 - 요청/응답에는 항상 `src/shared/types/`에 정의된 TypeScript 인터페이스를 사용한다 (`any` 사용 지양).
 - API 호출은 컴포넌트 안에서 `fetch`를 직접 부르지 않고 `src/shared/api/` 계층을 통해 수행한다.
+- 상태 관리 역할 분리: 서버 상태(조회·캐싱·동기화)는 `TanStack Query`(`src/shared/api/use*Queries.ts`), 화면 간 클라이언트 UI 상태는 `Zustand`(`src/shared/store/`)를 사용한다. 로그아웃 시 사용자 캐시(`clearSessionQueryCache`)와 UI 스토어(`reset*`)를 함께 초기화한다.
+- 스타일링: 신규 UI 컴포넌트는 `Tailwind CSS v4`(`src/app/tailwind.css`의 `@theme` 디자인 토큰)로 작성하고, 기존 `styles.css` 위젯은 수정 시점에 파일 단위로 점진 이전한다(한 파일 안에서 기존 CSS 클래스와 Tailwind 유틸리티를 뒤섞지 않는다).
 - 검색·안내 목록 등 데이터 처리 상태와 지도 렌더링 뷰어 컴포넌트를 분리한다.
 - 에러 처리는 서버의 `error.message`를 그대로 노출하지 않고 `error.code`로 분기한다.
 - 설정값과 서버 주소는 `import.meta.env`(`VITE_*`)를 통해 `.env`에서 읽는다. 코드에 하드코딩하지 않는다.
