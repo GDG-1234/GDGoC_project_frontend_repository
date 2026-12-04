@@ -37,6 +37,7 @@ import {
   PortalApiError,
   sendConversationMessage,
 } from '../shared/api/portalApi';
+import { clearSessionQueryCache } from '../shared/api/queryClient';
 import {
   invalidateConversationsCache,
   prependConversationCache,
@@ -334,6 +335,7 @@ export const GuideWorkspacePage: React.FC = () => {
   const requestIdRef = useRef(0);
   const chatSessionVersionRef = useRef(0);
   const swipeStartXRef = useRef<number | null>(null);
+  const hadSignedInUserRef = useRef(false);
 
   const totalSteps = routeResult?.steps.length ?? 0;
   const safeStepIndex =
@@ -382,10 +384,15 @@ export const GuideWorkspacePage: React.FC = () => {
         setActiveConversationId(null);
         setRemainingToday(null);
         clearArtifactHistory();
+        if (hadSignedInUserRef.current) {
+          hadSignedInUserRef.current = false;
+          clearSessionQueryCache();
+        }
         setAuthLoading(false);
         return;
       }
 
+      hadSignedInUserRef.current = true;
       setAuthLoading(true);
       setAuthError(null);
       void (async () => {
@@ -450,6 +457,7 @@ export const GuideWorkspacePage: React.FC = () => {
     setSelectedBuilding(null);
     resetRouteUi();
     resetWorkspaceUi();
+    clearSessionQueryCache();
   }, [resetRouteUi, resetWorkspaceUi]);
 
   const handleSignOut = async () => {
