@@ -1,0 +1,28 @@
+@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap");
+
+/*
+ * Tailwind CSS v4 공존 레이어 설정:
+ * - 기존 styles.css(3,000+줄)를 components 레이어로 불러와 화면 회귀(Preflight 충돌)를 0으로 유지한다.
+ * - utilities 레이어가 components보다 뒤에 오므로 신규/이전 컴포넌트의 Tailwind 유틸리티 클래스가 항상 우선 적용된다.
+ */
+@layer theme, base, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "leaflet/dist/leaflet.css" layer(base);
+@import "./styles.css" layer(components);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@theme {
+  --color-orange: #ef6c26;
+  --color-orange-soft: #fff3ec;
+  --color-ink: #181818;
+  --color-muted: #777777;
+  --color-line: #e9e9e7;
+  --color-paper: #ffffff;
+  --color-sidebar: #f8f8f7;
+  --color-accent: #ef6c26;
+  --font-sans: "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Plus Jakarta Sans", sans-serif;
+  --radius-sm: 6px;
+  --radius-lg: 10px;
+}

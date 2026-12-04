@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
 import {
   formatDurationText,
   formatFloorLabel,
