@@ -39,6 +39,8 @@ function getRouteErrorLabel(code: string): string {
       return '출발지와 다음 수업 강의실이 같은 건물이에요.';
     case 'NO_LOCATION':
       return '강의실 건물 정보가 연결되지 않아 경로를 계산할 수 없어요. 수업을 눌러 건물을 지정해 주세요.';
+    case 'FLOOR_ROUTE_UNAVAILABLE':
+      return '해당 층의 실내 경로 데이터가 아직 준비되지 않았어요. 건물 입구 기준으로 검색해 보세요.';
     case 'NO_ROUTE':
       return '해당 구간 경로를 찾지 못했어요. 다른 출발지를 선택해 보세요.';
     default:
