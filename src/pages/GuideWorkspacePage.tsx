@@ -16,10 +16,9 @@ import {
   formatDurationText,
   formatFloorLabel,
   formatStepActionLabel,
-  getUseMockMode,
   searchPlaces,
-  setUseMockMode,
 } from '../shared/api/apiClient';
+import { useRouteUiStore } from '../shared/store/useRouteUiStore';
 import {
   signInWithGoogle,
   signOutFirebase,
@@ -52,7 +51,6 @@ import {
   UserResponse,
 } from '../shared/types/portal';
 import { NextCourseResponse } from '../shared/types/timetable';
-import { MapPickTarget } from '../shared/types/ui';
 import { Icon } from '../shared/ui/Icon';
 import { ArtifactRouteSearchBar } from '../widgets/artifact-search/ArtifactRouteSearchBar';
 import { ArtifactStepsPanel } from '../widgets/artifact-steps/ArtifactStepsPanel';
@@ -232,22 +230,34 @@ function formatBuildingReply(detail: BuildingDetailResponse): string {
 }
 
 export const GuideWorkspacePage: React.FC = () => {
-  const [useMock, setUseMock] = useState<boolean>(getUseMockMode());
+  const useMock = useRouteUiStore((s) => s.useMock);
+  const fromPlace = useRouteUiStore((s) => s.fromPlace);
+  const toPlace = useRouteUiStore((s) => s.toPlace);
+  const mode = useRouteUiStore((s) => s.mode);
+  const avoidRoad = useRouteUiStore((s) => s.avoidRoad);
+  const avoidStairs = useRouteUiStore((s) => s.avoidStairs);
+  const activeStepIndex = useRouteUiStore((s) => s.activeStepIndex);
+  const mapPickTarget = useRouteUiStore((s) => s.mapPickTarget);
+  const setUseMock = useRouteUiStore((s) => s.setUseMock);
+  const setFromPlace = useRouteUiStore((s) => s.setFromPlace);
+  const setToPlace = useRouteUiStore((s) => s.setToPlace);
+  const swapPlaces = useRouteUiStore((s) => s.swapPlaces);
+  const setRouteOptions = useRouteUiStore((s) => s.setRouteOptions);
+  const setActiveStepIndex = useRouteUiStore((s) => s.setActiveStepIndex);
+  const setMapPickTarget = useRouteUiStore((s) => s.setMapPickTarget);
+  const toggleMapPickTarget = useRouteUiStore((s) => s.toggleMapPickTarget);
+  const applyRouteSelection = useRouteUiStore((s) => s.applyRouteSelection);
+  const clearRouteSelection = useRouteUiStore((s) => s.clearRouteSelection);
+  const resetRouteUi = useRouteUiStore((s) => s.resetRouteUi);
+
   const [hasServerError, setHasServerError] = useState<boolean>(false);
   const [mapInfo, setMapInfo] = useState<MapInfoResponse>(MOCK_MAP_INFO);
   const [buildings, setBuildings] = useState<BuildingSummary[]>([]);
   const [selectedBuilding, setSelectedBuilding] =
     useState<BuildingDetailResponse | null>(null);
 
-  // 경로 탐색 상태
-  const [fromPlace, setFromPlace] = useState<PlaceSummary | null>(null);
-  const [toPlace, setToPlace] = useState<PlaceSummary | null>(null);
-  const [mode, setMode] = useState<RouteMode>('FASTEST');
-  const [avoidRoad, setAvoidRoad] = useState<boolean>(false);
-  const [avoidStairs, setAvoidStairs] = useState<boolean>(false);
+  // 경로 탐색 서버 결과 및 로딩 상태
   const [routeResult, setRouteResult] = useState<RouteResponse | null>(null);
-  const [activeStepIndex, setActiveStepIndex] = useState<number | null>(0);
-  const [mapPickTarget, setMapPickTarget] = useState<MapPickTarget>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isLoadingConversation, setIsLoadingConversation] =
     useState<boolean>(false);
@@ -424,22 +434,17 @@ export const GuideWorkspacePage: React.FC = () => {
     setActiveCardsTitle(undefined);
     setRemainingToday(null);
     setArtifactHistory([]);
-    setFromPlace(null);
-    setToPlace(null);
+    resetRouteUi();
     setRouteResult(null);
     setSelectedBuilding(null);
     setActiveArtifactId(null);
     setArtifactSubtitle(null);
     setArtifactTitle('동국대 2D 캠퍼스 지도');
-    setMapPickTarget(null);
     setIsSearchOpen(false);
     setIsStepsSheetOpen(false);
-    setMode('FASTEST');
-    setAvoidRoad(false);
-    setAvoidStairs(false);
     setArtifact(null);
     setActiveSection('chat');
-  }, []);
+  }, [resetRouteUi]);
 
   const handleSignOut = async () => {
     setIsLogoutConfirmOpen(false);
@@ -473,13 +478,11 @@ export const GuideWorkspacePage: React.FC = () => {
       setArtifactSubtitle(null);
       setActiveCards([]);
       setActiveCardsTitle(undefined);
-      setFromPlace(null);
-      setToPlace(null);
+      clearRouteSelection();
       setRouteResult(null);
       setSelectedBuilding(null);
       setActiveArtifactId(null);
       setIsStepsSheetOpen(false);
-      setMapPickTarget(null);
       setArtifact(null);
     } catch (err) {
       if (sessionVer !== chatSessionVersionRef.current) return;
@@ -510,14 +513,12 @@ export const GuideWorkspacePage: React.FC = () => {
         setMessages([]);
         setActiveCards([]);
         setActiveCardsTitle(undefined);
-        setFromPlace(null);
-        setToPlace(null);
+        clearRouteSelection();
         setRouteResult(null);
         setSelectedBuilding(null);
         setActiveArtifactId(null);
         setArtifactSubtitle(null);
         setIsStepsSheetOpen(false);
-        setMapPickTarget(null);
         if (artifact === 'notice' || artifact === 'map') {
           setArtifact(null);
         }
@@ -568,13 +569,14 @@ export const GuideWorkspacePage: React.FC = () => {
     nextAvoidStairs: boolean,
     artifactId: string
   ) => {
-    setFromPlace(from);
-    setToPlace(to);
-    setMode(nextMode);
-    setAvoidRoad(nextAvoidRoad);
-    setAvoidStairs(nextAvoidStairs);
+    applyRouteSelection({
+      from,
+      to,
+      mode: nextMode,
+      avoidRoad: nextAvoidRoad,
+      avoidStairs: nextAvoidStairs,
+    });
     setRouteResult(res);
-    setActiveStepIndex(0);
     setSelectedBuilding(null);
     setActiveSection('map');
     setArtifactTitle(`${from.name} → ${to.name}`);
@@ -586,11 +588,9 @@ export const GuideWorkspacePage: React.FC = () => {
   };
 
   const handleFallbackToMock = () => {
-    setUseMockMode(true);
     setUseMock(true);
     setHasServerError(false);
-    setFromPlace(null);
-    setToPlace(null);
+    clearRouteSelection();
     setRouteResult(null);
     setSelectedBuilding(null);
     setActiveArtifactId(null);
@@ -607,10 +607,8 @@ export const GuideWorkspacePage: React.FC = () => {
   };
 
   const handleRetryLiveServer = () => {
-    setUseMockMode(false);
     setUseMock(false);
-    setFromPlace(null);
-    setToPlace(null);
+    clearRouteSelection();
     setRouteResult(null);
     setSelectedBuilding(null);
     setActiveArtifactId(null);
@@ -1054,12 +1052,10 @@ export const GuideWorkspacePage: React.FC = () => {
       setArtifactSubtitle(null);
       setActiveCards([]);
       setActiveCardsTitle(undefined);
+      clearRouteSelection();
       setRouteResult(null);
-      setFromPlace(null);
-      setToPlace(null);
       setSelectedBuilding(null);
       setActiveArtifactId(null);
-      setMapPickTarget(null);
       return;
     }
 
@@ -1090,9 +1086,11 @@ export const GuideWorkspacePage: React.FC = () => {
     nextAvoidRoad: boolean,
     nextAvoidStairs: boolean
   ) => {
-    setMode(nextMode);
-    setAvoidRoad(nextAvoidRoad);
-    setAvoidStairs(nextAvoidStairs);
+    setRouteOptions({
+      mode: nextMode,
+      avoidRoad: nextAvoidRoad,
+      avoidStairs: nextAvoidStairs,
+    });
     if (!fromPlace || !toPlace) return;
     const reqId = ++requestIdRef.current;
     setIsLoading(true);
@@ -1142,10 +1140,7 @@ export const GuideWorkspacePage: React.FC = () => {
   };
 
   const handleSwapPlaces = async () => {
-    const nextFrom = toPlace;
-    const nextTo = fromPlace;
-    setFromPlace(nextFrom);
-    setToPlace(nextTo);
+    const { nextFrom, nextTo } = swapPlaces();
     if (nextFrom && nextTo) {
       await runRouteAndAnnounce(nextFrom, nextTo, mode, avoidRoad, avoidStairs);
     }
@@ -1459,9 +1454,7 @@ export const GuideWorkspacePage: React.FC = () => {
                 className={
                   mapPickTarget === 'FROM' ? 'pick-pill active' : 'pick-pill'
                 }
-                onClick={() =>
-                  setMapPickTarget(mapPickTarget === 'FROM' ? null : 'FROM')
-                }
+                onClick={() => toggleMapPickTarget('FROM')}
               >
                 출발 찍기
               </button>
@@ -1470,9 +1463,7 @@ export const GuideWorkspacePage: React.FC = () => {
                 className={
                   mapPickTarget === 'TO' ? 'pick-pill active' : 'pick-pill'
                 }
-                onClick={() =>
-                  setMapPickTarget(mapPickTarget === 'TO' ? null : 'TO')
-                }
+                onClick={() => toggleMapPickTarget('TO')}
               >
                 도착 찍기
               </button>
