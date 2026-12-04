@@ -32,13 +32,17 @@ import {
 } from '../shared/api/firebaseAuth';
 import {
   createConversation,
-  deleteConversation,
   fetchConversationDetail,
-  fetchConversations,
   fetchMe,
   PortalApiError,
   sendConversationMessage,
 } from '../shared/api/portalApi';
+import {
+  invalidateConversationsCache,
+  prependConversationCache,
+  useConversationsQuery,
+  useDeleteConversationMutation,
+} from '../shared/api/usePortalQueries';
 import { fetchNextCourse } from '../shared/api/timetableApi';
 import { MOCK_MAP_INFO, MOCK_PLACES } from '../shared/data/mockApiV1Data';
 import {
@@ -49,7 +53,6 @@ import {
   RouteResponse,
 } from '../shared/types/api';
 import {
-  ConversationSummary,
   MessageResponse,
   UserResponse,
 } from '../shared/types/portal';
@@ -319,11 +322,14 @@ export const GuideWorkspacePage: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<UserResponse | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<
     number | null
   >(null);
   const [remainingToday, setRemainingToday] = useState<number | null>(null);
+
+  const conversationsQuery = useConversationsQuery(currentUser !== null);
+  const conversations = currentUser ? (conversationsQuery.data ?? []) : [];
+  const deleteConversationMutation = useDeleteConversationMutation();
 
   const requestIdRef = useRef(0);
   const chatSessionVersionRef = useRef(0);
@@ -366,15 +372,6 @@ export const GuideWorkspacePage: React.FC = () => {
     return !mapRes.isError && !buildingsRes.isError;
   }, [mapInfoQuery, buildingsQuery, setArtifactError]);
 
-  const refreshConversations = useCallback(async () => {
-    try {
-      const res = await fetchConversations();
-      setConversations(res.items);
-    } catch {
-      // ignore transient sidebar refresh failure
-    }
-  }, []);
-
   useEffect(() => {
     let active = true;
     const unsubscribe = subscribeAuthState((fbUser) => {
@@ -382,7 +379,6 @@ export const GuideWorkspacePage: React.FC = () => {
         if (!active) return;
         chatSessionVersionRef.current += 1;
         setCurrentUser(null);
-        setConversations([]);
         setActiveConversationId(null);
         setRemainingToday(null);
         clearArtifactHistory();
@@ -398,9 +394,6 @@ export const GuideWorkspacePage: React.FC = () => {
           if (!active) return;
           setCurrentUser(me);
           setRouteServerError(false);
-          const convList = await fetchConversations();
-          if (!active) return;
-          setConversations(convList.items);
         } catch (err) {
           if (!active) return;
           if (err instanceof PortalApiError) {
@@ -502,7 +495,7 @@ export const GuideWorkspacePage: React.FC = () => {
           : '대화 내용을 불러오지 못했어요.';
       appendAssistantMessage(msg, { isError: true });
       if (err instanceof PortalApiError && err.code === 'CONVERSATION_NOT_FOUND') {
-        void refreshConversations();
+        void invalidateConversationsCache();
       }
     } finally {
       if (sessionVer === chatSessionVersionRef.current) {
@@ -513,8 +506,7 @@ export const GuideWorkspacePage: React.FC = () => {
 
   const handleDeleteConversation = async (convId: number) => {
     try {
-      await deleteConversation(convId);
-      setConversations((prev) => prev.filter((c) => c.id !== convId));
+      await deleteConversationMutation.mutateAsync(convId);
       if (activeConversationId === convId) {
         chatSessionVersionRef.current += 1;
         setIsLoading(false);
@@ -749,17 +741,17 @@ export const GuideWorkspacePage: React.FC = () => {
         if (convId === null) {
           const created = await createConversation();
           if (sessionVer !== chatSessionVersionRef.current) {
-            void refreshConversations();
+            void invalidateConversationsCache();
             return;
           }
           convId = created.id;
           setActiveConversationId(convId);
-          setConversations((prev) => [created, ...prev]);
+          prependConversationCache(created);
         }
 
         const res = await sendConversationMessage(convId, { content: text });
         if (sessionVer !== chatSessionVersionRef.current) {
-          void refreshConversations();
+          void invalidateConversationsCache();
           return;
         }
         const userMsg = mapServerMessage(res.userMessage, mapInfo.defaultCenter);
@@ -780,13 +772,13 @@ export const GuideWorkspacePage: React.FC = () => {
           handleOpenArtifact(assistantMsg.artifact);
         }
 
-        void refreshConversations();
+        void invalidateConversationsCache();
       } catch (err) {
         if (sessionVer !== chatSessionVersionRef.current) return;
         if (err instanceof PortalApiError) {
           if (err.code === 'CONVERSATION_NOT_FOUND') {
             setActiveConversationId(null);
-            void refreshConversations();
+            void invalidateConversationsCache();
           }
           appendAssistantMessage(err.message, { isError: true });
         } else {
