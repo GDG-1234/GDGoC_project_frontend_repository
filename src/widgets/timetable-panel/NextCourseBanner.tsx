@@ -1,9 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { formatDurationText, searchPlaces } from '../../shared/api/apiClient';
-import {
-  fetchNextCourse,
-  TimetableApiError,
-} from '../../shared/api/timetableApi';
+import { TimetableApiError } from '../../shared/api/timetableApi';
+import { useNextCourseQuery } from '../../shared/api/useTimetableQueries';
 import { PlaceSummary, RouteMode } from '../../shared/types/api';
 import { NextCourseResponse } from '../../shared/types/timetable';
 import { Icon } from '../../shared/ui/Icon';
@@ -14,7 +12,6 @@ export interface NextCourseRouteOptions {
 }
 
 interface NextCourseBannerProps {
-  refreshKey: number;
   hasCourses: boolean;
   onOpenRouteOnMap: (
     info: NextCourseResponse,
@@ -50,14 +47,9 @@ function getRouteErrorLabel(code: string): string {
 }
 
 export const NextCourseBanner: React.FC<NextCourseBannerProps> = ({
-  refreshKey,
   hasCourses,
   onOpenRouteOnMap,
 }) => {
-  const [nextInfo, setNextInfo] = useState<NextCourseResponse | null>(null);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [errorText, setErrorText] = useState<string | null>(null);
-
   const [mode, setMode] = useState<RouteMode>('FASTEST');
   const [avoidStairs, setAvoidStairs] = useState<boolean>(false);
   const [selectedOrigin, setSelectedOrigin] = useState<PlaceSummary | null>(
@@ -70,34 +62,21 @@ export const NextCourseBanner: React.FC<NextCourseBannerProps> = ({
   const [originResults, setOriginResults] = useState<PlaceSummary[]>([]);
   const [searchingOrigin, setSearchingOrigin] = useState<boolean>(false);
 
-  const loadNext = useCallback(async () => {
-    if (!hasCourses) {
-      setNextInfo(null);
-      return;
-    }
-    setLoading(true);
-    setErrorText(null);
-    try {
-      const res = await fetchNextCourse({
-        fromPlaceId: selectedOrigin?.id,
-        mode,
-        avoidStairs,
-      });
-      setNextInfo(res);
-    } catch (err) {
-      setErrorText(
-        err instanceof TimetableApiError
-          ? err.message
-          : '다음 수업 정보를 불러오지 못했어요.'
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [hasCourses, selectedOrigin?.id, mode, avoidStairs]);
-
-  useEffect(() => {
-    void loadNext();
-  }, [loadNext, refreshKey]);
+  const nextCourseQuery = useNextCourseQuery(
+    {
+      fromPlaceId: selectedOrigin?.id,
+      mode,
+      avoidStairs,
+    },
+    hasCourses
+  );
+  const nextInfo = nextCourseQuery.data ?? null;
+  const loading = nextCourseQuery.isFetching;
+  const errorText = nextCourseQuery.error
+    ? nextCourseQuery.error instanceof TimetableApiError
+      ? nextCourseQuery.error.message
+      : '다음 수업 정보를 불러오지 못했어요.'
+    : null;
 
   const needsOrigin =
     Boolean(nextInfo?.next) &&
@@ -142,7 +121,7 @@ export const NextCourseBanner: React.FC<NextCourseBannerProps> = ({
         <button
           type="button"
           className="timetable-text-btn"
-          onClick={() => void loadNext()}
+          onClick={() => void nextCourseQuery.refetch()}
           disabled={loading}
         >
           {loading ? '갱신 중...' : '새로고침'}
