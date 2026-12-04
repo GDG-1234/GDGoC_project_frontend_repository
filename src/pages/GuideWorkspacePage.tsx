@@ -20,6 +20,10 @@ import {
 } from '../shared/api/apiClient';
 import { useRouteUiStore } from '../shared/store/useRouteUiStore';
 import {
+  DEFAULT_ARTIFACT_TITLE,
+  useWorkspaceUiStore,
+} from '../shared/store/useWorkspaceUiStore';
+import {
   signInWithGoogle,
   signOutFirebase,
   subscribeAuthState,
@@ -45,7 +49,6 @@ import {
   RouteResponse,
 } from '../shared/types/api';
 import {
-  ChatCard,
   ConversationSummary,
   MessageResponse,
   UserResponse,
@@ -262,24 +265,52 @@ export const GuideWorkspacePage: React.FC = () => {
   const [isLoadingConversation, setIsLoadingConversation] =
     useState<boolean>(false);
 
-  // 챗봇·아티팩트 레이아웃 상태
-  const [activeSection, setActiveSection] = useState<NavSectionKey>('chat');
-  const [artifact, setArtifact] = useState<
-    'map' | 'notice' | 'timetable' | null
-  >(null);
-  const [isStepsSheetOpen, setIsStepsSheetOpen] = useState<boolean>(false);
-  const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
-  const [artifactTitle, setArtifactTitle] = useState<string>('동국대 2D 캠퍼스 지도');
-  const [artifactSubtitle, setArtifactSubtitle] = useState<string | null>(null);
-  const [activeArtifactId, setActiveArtifactId] = useState<string | null>(null);
-  const [artifactError, setArtifactError] = useState<string | null>(null);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [artifactHistory, setArtifactHistory] = useState<ChatArtifactPayload[]>(
-    []
+  // 워크스페이스 · 아티팩트 UI 상태 (Zustand)
+  const activeSection = useWorkspaceUiStore((s) => s.activeSection);
+  const artifact = useWorkspaceUiStore((s) => s.artifact);
+  const isStepsSheetOpen = useWorkspaceUiStore((s) => s.isStepsSheetOpen);
+  const isSearchOpen = useWorkspaceUiStore((s) => s.isSearchOpen);
+  const artifactTitle = useWorkspaceUiStore((s) => s.artifactTitle);
+  const artifactSubtitle = useWorkspaceUiStore((s) => s.artifactSubtitle);
+  const activeArtifactId = useWorkspaceUiStore((s) => s.activeArtifactId);
+  const artifactError = useWorkspaceUiStore((s) => s.artifactError);
+  const mobileMenuOpen = useWorkspaceUiStore((s) => s.mobileMenuOpen);
+  const artifactHistory = useWorkspaceUiStore((s) => s.artifactHistory);
+  const activeCards = useWorkspaceUiStore((s) => s.activeCards);
+  const activeCardsTitle = useWorkspaceUiStore((s) => s.activeCardsTitle);
+  const isLogoutConfirmOpen = useWorkspaceUiStore((s) => s.isLogoutConfirmOpen);
+  const setActiveSection = useWorkspaceUiStore((s) => s.setActiveSection);
+  const setArtifact = useWorkspaceUiStore((s) => s.setArtifact);
+  const setIsStepsSheetOpen = useWorkspaceUiStore((s) => s.setIsStepsSheetOpen);
+  const toggleSearchOpen = useWorkspaceUiStore((s) => s.toggleSearchOpen);
+  const setArtifactTitle = useWorkspaceUiStore((s) => s.setArtifactTitle);
+  const setArtifactSubtitle = useWorkspaceUiStore((s) => s.setArtifactSubtitle);
+  const setActiveArtifactId = useWorkspaceUiStore((s) => s.setActiveArtifactId);
+  const setArtifactError = useWorkspaceUiStore((s) => s.setArtifactError);
+  const setMobileMenuOpen = useWorkspaceUiStore((s) => s.setMobileMenuOpen);
+  const setIsLogoutConfirmOpen = useWorkspaceUiStore(
+    (s) => s.setIsLogoutConfirmOpen
   );
+  const registerArtifact = useWorkspaceUiStore((s) => s.registerArtifact);
+  const clearArtifactHistory = useWorkspaceUiStore(
+    (s) => s.clearArtifactHistory
+  );
+  const openRouteArtifact = useWorkspaceUiStore((s) => s.openRouteArtifact);
+  const openBuildingArtifact = useWorkspaceUiStore(
+    (s) => s.openBuildingArtifact
+  );
+  const openNoticeArtifact = useWorkspaceUiStore((s) => s.openNoticeArtifact);
+  const openTimetableArtifact = useWorkspaceUiStore(
+    (s) => s.openTimetableArtifact
+  );
+  const closeWorkspaceArtifact = useWorkspaceUiStore((s) => s.closeArtifact);
+  const clearActiveArtifactView = useWorkspaceUiStore(
+    (s) => s.clearActiveArtifactView
+  );
+  const resetWorkspaceUi = useWorkspaceUiStore((s) => s.resetWorkspaceUi);
 
-  // 인증 · 서버 대화 · 답변 카드 상태
+  // 대화 메시지 · 인증 · 서버 대화 상태
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [currentUser, setCurrentUser] = useState<UserResponse | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -288,12 +319,6 @@ export const GuideWorkspacePage: React.FC = () => {
     number | null
   >(null);
   const [remainingToday, setRemainingToday] = useState<number | null>(null);
-  const [activeCards, setActiveCards] = useState<ChatCard[]>([]);
-  const [activeCardsTitle, setActiveCardsTitle] = useState<string | undefined>(
-    undefined
-  );
-  const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] =
-    useState<boolean>(false);
 
   const requestIdRef = useRef(0);
   const chatSessionVersionRef = useRef(0);
@@ -338,7 +363,7 @@ export const GuideWorkspacePage: React.FC = () => {
       }
       return false;
     }
-  }, []);
+  }, [setArtifactError]);
 
   useEffect(() => {
     void loadMapAndBuildings();
@@ -363,7 +388,7 @@ export const GuideWorkspacePage: React.FC = () => {
         setConversations([]);
         setActiveConversationId(null);
         setRemainingToday(null);
-        setArtifactHistory([]);
+        clearArtifactHistory();
         setAuthLoading(false);
         return;
       }
@@ -403,7 +428,7 @@ export const GuideWorkspacePage: React.FC = () => {
       active = false;
       unsubscribe();
     };
-  }, []);
+  }, [clearArtifactHistory]);
 
   const handleSignIn = async () => {
     setAuthError(null);
@@ -430,21 +455,12 @@ export const GuideWorkspacePage: React.FC = () => {
     setIsLoadingConversation(false);
     setMessages([]);
     setActiveConversationId(null);
-    setActiveCards([]);
-    setActiveCardsTitle(undefined);
     setRemainingToday(null);
-    setArtifactHistory([]);
-    resetRouteUi();
     setRouteResult(null);
     setSelectedBuilding(null);
-    setActiveArtifactId(null);
-    setArtifactSubtitle(null);
-    setArtifactTitle('동국대 2D 캠퍼스 지도');
-    setIsSearchOpen(false);
-    setIsStepsSheetOpen(false);
-    setArtifact(null);
-    setActiveSection('chat');
-  }, [resetRouteUi]);
+    resetRouteUi();
+    resetWorkspaceUi();
+  }, [resetRouteUi, resetWorkspaceUi]);
 
   const handleSignOut = async () => {
     setIsLogoutConfirmOpen(false);
@@ -460,7 +476,7 @@ export const GuideWorkspacePage: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isLogoutConfirmOpen]);
+  }, [isLogoutConfirmOpen, setIsLogoutConfirmOpen]);
 
   const handleSelectConversation = async (convId: number) => {
     const sessionVer = ++chatSessionVersionRef.current;
@@ -474,16 +490,13 @@ export const GuideWorkspacePage: React.FC = () => {
       setMessages(
         detail.messages.map((m) => mapServerMessage(m, mapInfo.defaultCenter))
       );
-      setArtifactTitle(detail.title);
-      setArtifactSubtitle(null);
-      setActiveCards([]);
-      setActiveCardsTitle(undefined);
       clearRouteSelection();
       setRouteResult(null);
       setSelectedBuilding(null);
-      setActiveArtifactId(null);
-      setIsStepsSheetOpen(false);
-      setArtifact(null);
+      clearActiveArtifactView({
+        title: detail.title,
+        closeArtifactPanel: true,
+      });
     } catch (err) {
       if (sessionVer !== chatSessionVersionRef.current) return;
       const msg =
@@ -511,17 +524,12 @@ export const GuideWorkspacePage: React.FC = () => {
         setIsLoadingConversation(false);
         setActiveConversationId(null);
         setMessages([]);
-        setActiveCards([]);
-        setActiveCardsTitle(undefined);
         clearRouteSelection();
         setRouteResult(null);
         setSelectedBuilding(null);
-        setActiveArtifactId(null);
-        setArtifactSubtitle(null);
-        setIsStepsSheetOpen(false);
-        if (artifact === 'notice' || artifact === 'map') {
-          setArtifact(null);
-        }
+        clearActiveArtifactView({
+          closeArtifactPanel: artifact === 'notice' || artifact === 'map',
+        });
       }
     } catch (err) {
       const msg =
@@ -530,19 +538,6 @@ export const GuideWorkspacePage: React.FC = () => {
           : '대화를 삭제하지 못했어요.';
       appendAssistantMessage(msg, { isError: true });
     }
-  };
-
-  const registerArtifact = (item: ChatArtifactPayload) => {
-    setArtifactHistory((prev) => [
-      item,
-      ...prev
-        .filter(
-          (existing) =>
-            existing.id !== item.id &&
-            !(existing.kind === item.kind && existing.title === item.title)
-        )
-        .slice(0, 5),
-    ]);
   };
 
   const appendAssistantMessage = (
@@ -578,13 +573,10 @@ export const GuideWorkspacePage: React.FC = () => {
     });
     setRouteResult(res);
     setSelectedBuilding(null);
-    setActiveSection('map');
-    setArtifactTitle(`${from.name} → ${to.name}`);
-    setArtifactSubtitle(null);
-    setIsStepsSheetOpen(false);
-    setActiveArtifactId(artifactId);
-    setArtifactError(null);
-    setArtifact('map');
+    openRouteArtifact({
+      title: `${from.name} → ${to.name}`,
+      artifactId,
+    });
   };
 
   const handleFallbackToMock = () => {
@@ -831,9 +823,7 @@ export const GuideWorkspacePage: React.FC = () => {
           title: '학사 공지 · 캠퍼스 안내 보기',
         };
         registerArtifact(noticePayload);
-        setActiveSection('notice');
-        setActiveArtifactId(artifactId);
-        setArtifact('notice');
+        openNoticeArtifact({ artifactId });
         appendAssistantMessage(reply.text, {
           artifact: noticePayload,
           suggestions: reply.suggestions,
@@ -914,12 +904,10 @@ export const GuideWorkspacePage: React.FC = () => {
         };
         registerArtifact(payload);
         setSelectedBuilding(detail);
-        setActiveSection('saved');
-        setArtifactTitle(`${detail.name} 정보`);
-        setIsStepsSheetOpen(false);
-        setActiveArtifactId(artifactId);
-        setArtifactError(null);
-        setArtifact('map');
+        openBuildingArtifact({
+          title: `${detail.name} 정보`,
+          artifactId,
+        });
         appendAssistantMessage(formatBuildingReply(detail), {
           artifact: payload,
           suggestions: [`정문에서 ${detail.name} 가는 길 알려줘`],
@@ -939,12 +927,10 @@ export const GuideWorkspacePage: React.FC = () => {
         };
         registerArtifact(payload);
         setSelectedBuilding(detail);
-        setActiveSection('saved');
-        setArtifactTitle(`${detail.name} 정보`);
-        setIsStepsSheetOpen(false);
-        setActiveArtifactId(artifactId);
-        setArtifactError(null);
-        setArtifact('map');
+        openBuildingArtifact({
+          title: `${detail.name} 정보`,
+          artifactId,
+        });
         appendAssistantMessage(formatBuildingReply(detail), {
           artifact: payload,
           suggestions: [`정문에서 ${place.name} 가는 길 알려줘`],
@@ -994,26 +980,20 @@ export const GuideWorkspacePage: React.FC = () => {
   };
 
   const handleOpenArtifact = (payload: ChatArtifactPayload) => {
-    setActiveArtifactId(payload.id);
-    setArtifactError(null);
-
     if (payload.kind === 'CARDS' && payload.cards) {
-      setActiveCards(payload.cards);
-      setActiveCardsTitle(payload.title);
-      setActiveSection('notice');
-      setArtifact('notice');
+      openNoticeArtifact({
+        artifactId: payload.id,
+        cards: payload.cards,
+        cardsTitle: payload.title,
+      });
       return;
     }
 
     if (payload.kind === 'NOTICE') {
-      setActiveCards([]);
-      setActiveCardsTitle(undefined);
-      setActiveSection('notice');
-      setArtifact('notice');
+      openNoticeArtifact({ artifactId: payload.id });
       return;
     }
 
-    setIsStepsSheetOpen(false);
     if (
       payload.kind === 'ROUTE' &&
       payload.routeResult &&
@@ -1031,11 +1011,11 @@ export const GuideWorkspacePage: React.FC = () => {
         payload.id
       );
     } else if (payload.kind === 'BUILDING' && payload.buildingDetail) {
-      setActiveSection('saved');
       setSelectedBuilding(payload.buildingDetail);
-      setArtifactTitle(`${payload.buildingDetail.name} 정보`);
-      setArtifactSubtitle(null);
-      setArtifact('map');
+      openBuildingArtifact({
+        title: `${payload.buildingDetail.name} 정보`,
+        artifactId: payload.id,
+      });
     }
   };
 
@@ -1048,27 +1028,20 @@ export const GuideWorkspacePage: React.FC = () => {
       setIsLoadingConversation(false);
       setActiveConversationId(null);
       setMessages([]);
-      setArtifact(null);
-      setArtifactSubtitle(null);
-      setActiveCards([]);
-      setActiveCardsTitle(undefined);
       clearRouteSelection();
       setRouteResult(null);
       setSelectedBuilding(null);
-      setActiveArtifactId(null);
+      clearActiveArtifactView({ closeArtifactPanel: true });
       return;
     }
 
     if (section === 'notice') {
-      setActiveCards([]);
-      setActiveCardsTitle(undefined);
-      setArtifact('notice');
+      openNoticeArtifact();
       return;
     }
 
     if (section === 'timetable') {
-      setArtifactTitle('내 시간표');
-      setArtifact('timetable');
+      openTimetableArtifact();
       return;
     }
 
@@ -1076,7 +1049,7 @@ export const GuideWorkspacePage: React.FC = () => {
     if (section === 'saved') {
       if (!selectedBuilding) setArtifactTitle('건물 · 편의시설 지도');
     } else if (!routeResult) {
-      setArtifactTitle('동국대 2D 캠퍼스 지도');
+      setArtifactTitle(DEFAULT_ARTIFACT_TITLE);
     }
     setArtifact('map');
   };
@@ -1263,11 +1236,8 @@ export const GuideWorkspacePage: React.FC = () => {
   };
 
   const closeArtifact = () => {
-    setArtifact(null);
-    setArtifactSubtitle(null);
+    closeWorkspaceArtifact();
     setMapPickTarget(null);
-    setIsSearchOpen(false);
-    setActiveSection('chat');
   };
 
   const recentItems = artifactHistory.map((item) => ({
@@ -1411,7 +1381,7 @@ export const GuideWorkspacePage: React.FC = () => {
                     ? 'header-search-toggle active'
                     : 'header-search-toggle'
                 }
-                onClick={() => setIsSearchOpen((prev) => !prev)}
+                onClick={() => toggleSearchOpen()}
                 aria-expanded={isSearchOpen}
                 aria-label="출발·도착 검색"
                 title="출발·도착 직접 검색"
