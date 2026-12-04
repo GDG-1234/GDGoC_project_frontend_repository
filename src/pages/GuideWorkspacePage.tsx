@@ -10,14 +10,16 @@ import {
   ApiClientError,
   calculateRoute,
   fetchBuildingDetail,
-  fetchBuildings,
-  fetchMapInfo,
   fetchNearestPlace,
   formatDurationText,
   formatFloorLabel,
   formatStepActionLabel,
   searchPlaces,
 } from '../shared/api/apiClient';
+import {
+  useBuildingsQuery,
+  useMapInfoQuery,
+} from '../shared/api/useMapQueries';
 import { useRouteUiStore } from '../shared/store/useRouteUiStore';
 import {
   DEFAULT_ARTIFACT_TITLE,
@@ -30,26 +32,28 @@ import {
 } from '../shared/api/firebaseAuth';
 import {
   createConversation,
-  deleteConversation,
   fetchConversationDetail,
-  fetchConversations,
   fetchMe,
   PortalApiError,
   sendConversationMessage,
 } from '../shared/api/portalApi';
+import { clearSessionQueryCache } from '../shared/api/queryClient';
+import {
+  invalidateConversationsCache,
+  prependConversationCache,
+  useConversationsQuery,
+  useDeleteConversationMutation,
+} from '../shared/api/usePortalQueries';
 import { fetchNextCourse } from '../shared/api/timetableApi';
 import { MOCK_MAP_INFO, MOCK_PLACES } from '../shared/data/mockApiV1Data';
 import {
   BuildingDetailResponse,
-  BuildingSummary,
-  MapInfoResponse,
   PlaceSummary,
   Point,
   RouteMode,
   RouteResponse,
 } from '../shared/types/api';
 import {
-  ConversationSummary,
   MessageResponse,
   UserResponse,
 } from '../shared/types/portal';
@@ -253,9 +257,14 @@ export const GuideWorkspacePage: React.FC = () => {
   const clearRouteSelection = useRouteUiStore((s) => s.clearRouteSelection);
   const resetRouteUi = useRouteUiStore((s) => s.resetRouteUi);
 
-  const [hasServerError, setHasServerError] = useState<boolean>(false);
-  const [mapInfo, setMapInfo] = useState<MapInfoResponse>(MOCK_MAP_INFO);
-  const [buildings, setBuildings] = useState<BuildingSummary[]>([]);
+  const mapInfoQuery = useMapInfoQuery(useMock);
+  const buildingsQuery = useBuildingsQuery(useMock);
+  const mapInfo = mapInfoQuery.data ?? MOCK_MAP_INFO;
+  const buildings = buildingsQuery.data ?? [];
+  const mapLoadError = mapInfoQuery.error ?? buildingsQuery.error;
+
+  const [routeServerError, setRouteServerError] = useState<boolean>(false);
+  const hasServerError = routeServerError || Boolean(mapLoadError);
   const [selectedBuilding, setSelectedBuilding] =
     useState<BuildingDetailResponse | null>(null);
 
@@ -314,15 +323,19 @@ export const GuideWorkspacePage: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<UserResponse | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<
     number | null
   >(null);
   const [remainingToday, setRemainingToday] = useState<number | null>(null);
 
+  const conversationsQuery = useConversationsQuery(currentUser !== null);
+  const conversations = currentUser ? (conversationsQuery.data ?? []) : [];
+  const deleteConversationMutation = useDeleteConversationMutation();
+
   const requestIdRef = useRef(0);
   const chatSessionVersionRef = useRef(0);
   const swipeStartXRef = useRef<number | null>(null);
+  const hadSignedInUserRef = useRef(false);
 
   const totalSteps = routeResult?.steps.length ?? 0;
   const safeStepIndex =
@@ -343,40 +356,23 @@ export const GuideWorkspacePage: React.FC = () => {
       )
     : [];
 
+  const displayedArtifactError =
+    artifactError ??
+    (mapLoadError instanceof ApiClientError
+      ? mapLoadError.message
+      : mapLoadError
+      ? '백엔드 서버와 연결할 수 없습니다.'
+      : null);
+
   const loadMapAndBuildings = useCallback(async () => {
-    try {
-      const [mInfo, bList] = await Promise.all([
-        fetchMapInfo(),
-        fetchBuildings(),
-      ]);
-      setMapInfo(mInfo);
-      setBuildings(bList.items);
-      setHasServerError(false);
-      setArtifactError(null);
-      return true;
-    } catch (err) {
-      setHasServerError(true);
-      if (err instanceof ApiClientError) {
-        setArtifactError(err.message);
-      } else {
-        setArtifactError('백엔드 서버와 연결할 수 없습니다.');
-      }
-      return false;
-    }
-  }, [setArtifactError]);
-
-  useEffect(() => {
-    void loadMapAndBuildings();
-  }, [useMock, loadMapAndBuildings]);
-
-  const refreshConversations = useCallback(async () => {
-    try {
-      const res = await fetchConversations();
-      setConversations(res.items);
-    } catch {
-      // ignore transient sidebar refresh failure
-    }
-  }, []);
+    setRouteServerError(false);
+    setArtifactError(null);
+    const [mapRes, buildingsRes] = await Promise.all([
+      mapInfoQuery.refetch(),
+      buildingsQuery.refetch(),
+    ]);
+    return !mapRes.isError && !buildingsRes.isError;
+  }, [mapInfoQuery, buildingsQuery, setArtifactError]);
 
   useEffect(() => {
     let active = true;
@@ -385,14 +381,18 @@ export const GuideWorkspacePage: React.FC = () => {
         if (!active) return;
         chatSessionVersionRef.current += 1;
         setCurrentUser(null);
-        setConversations([]);
         setActiveConversationId(null);
         setRemainingToday(null);
         clearArtifactHistory();
+        if (hadSignedInUserRef.current) {
+          hadSignedInUserRef.current = false;
+          clearSessionQueryCache();
+        }
         setAuthLoading(false);
         return;
       }
 
+      hadSignedInUserRef.current = true;
       setAuthLoading(true);
       setAuthError(null);
       void (async () => {
@@ -400,10 +400,7 @@ export const GuideWorkspacePage: React.FC = () => {
           const me = await fetchMe();
           if (!active) return;
           setCurrentUser(me);
-          setHasServerError(false);
-          const convList = await fetchConversations();
-          if (!active) return;
-          setConversations(convList.items);
+          setRouteServerError(false);
         } catch (err) {
           if (!active) return;
           if (err instanceof PortalApiError) {
@@ -460,6 +457,7 @@ export const GuideWorkspacePage: React.FC = () => {
     setSelectedBuilding(null);
     resetRouteUi();
     resetWorkspaceUi();
+    clearSessionQueryCache();
   }, [resetRouteUi, resetWorkspaceUi]);
 
   const handleSignOut = async () => {
@@ -505,7 +503,7 @@ export const GuideWorkspacePage: React.FC = () => {
           : '대화 내용을 불러오지 못했어요.';
       appendAssistantMessage(msg, { isError: true });
       if (err instanceof PortalApiError && err.code === 'CONVERSATION_NOT_FOUND') {
-        void refreshConversations();
+        void invalidateConversationsCache();
       }
     } finally {
       if (sessionVer === chatSessionVersionRef.current) {
@@ -516,8 +514,7 @@ export const GuideWorkspacePage: React.FC = () => {
 
   const handleDeleteConversation = async (convId: number) => {
     try {
-      await deleteConversation(convId);
-      setConversations((prev) => prev.filter((c) => c.id !== convId));
+      await deleteConversationMutation.mutateAsync(convId);
       if (activeConversationId === convId) {
         chatSessionVersionRef.current += 1;
         setIsLoading(false);
@@ -581,7 +578,7 @@ export const GuideWorkspacePage: React.FC = () => {
 
   const handleFallbackToMock = () => {
     setUseMock(true);
-    setHasServerError(false);
+    setRouteServerError(false);
     clearRouteSelection();
     setRouteResult(null);
     setSelectedBuilding(null);
@@ -670,7 +667,7 @@ export const GuideWorkspacePage: React.FC = () => {
       if (reqId !== requestIdRef.current) return;
       const isConnErr =
         err instanceof ApiClientError && err.code === 'INTERNAL_ERROR';
-      if (isConnErr) setHasServerError(true);
+      if (isConnErr) setRouteServerError(true);
       const errMsg =
         err instanceof ApiClientError
           ? err.message
@@ -752,17 +749,17 @@ export const GuideWorkspacePage: React.FC = () => {
         if (convId === null) {
           const created = await createConversation();
           if (sessionVer !== chatSessionVersionRef.current) {
-            void refreshConversations();
+            void invalidateConversationsCache();
             return;
           }
           convId = created.id;
           setActiveConversationId(convId);
-          setConversations((prev) => [created, ...prev]);
+          prependConversationCache(created);
         }
 
         const res = await sendConversationMessage(convId, { content: text });
         if (sessionVer !== chatSessionVersionRef.current) {
-          void refreshConversations();
+          void invalidateConversationsCache();
           return;
         }
         const userMsg = mapServerMessage(res.userMessage, mapInfo.defaultCenter);
@@ -783,13 +780,13 @@ export const GuideWorkspacePage: React.FC = () => {
           handleOpenArtifact(assistantMsg.artifact);
         }
 
-        void refreshConversations();
+        void invalidateConversationsCache();
       } catch (err) {
         if (sessionVer !== chatSessionVersionRef.current) return;
         if (err instanceof PortalApiError) {
           if (err.code === 'CONVERSATION_NOT_FOUND') {
             setActiveConversationId(null);
-            void refreshConversations();
+            void invalidateConversationsCache();
           }
           appendAssistantMessage(err.message, { isError: true });
         } else {
@@ -876,7 +873,7 @@ export const GuideWorkspacePage: React.FC = () => {
         setIsLoading(false);
         const isConnErr =
           err instanceof ApiClientError && err.code === 'INTERNAL_ERROR';
-        if (isConnErr) setHasServerError(true);
+        if (isConnErr) setRouteServerError(true);
         const msg =
           err instanceof ApiClientError
             ? err.message
@@ -964,7 +961,7 @@ export const GuideWorkspacePage: React.FC = () => {
     } catch (err) {
       const isConnErr =
         err instanceof ApiClientError && err.code === 'INTERNAL_ERROR';
-      if (isConnErr) setHasServerError(true);
+      if (isConnErr) setRouteServerError(true);
       const msg =
         err instanceof ApiClientError
           ? err.message
@@ -1440,11 +1437,12 @@ export const GuideWorkspacePage: React.FC = () => {
             </div>
           </div>
 
-          {(hasServerError || artifactError) && (
+          {(hasServerError || displayedArtifactError) && (
             <div className="artifact-error-banner" role="alert">
               <div className="artifact-error-copy">
                 <strong>
-                  {artifactError || '실서버(/api/v1)에 연결할 수 없습니다.'}
+                  {displayedArtifactError ||
+                    '실서버(/api/v1)에 연결할 수 없습니다.'}
                 </strong>
                 {hasServerError && !useMock && (
                   <span>

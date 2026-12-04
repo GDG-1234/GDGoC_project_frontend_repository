@@ -1,12 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { TimetableApiError } from '../../shared/api/timetableApi';
 import {
-  clearMyTimetable,
-  createTimetableCourse,
-  deleteTimetableCourse,
-  fetchMyTimetable,
-  TimetableApiError,
-  updateTimetableCourse,
-} from '../../shared/api/timetableApi';
+  invalidateTimetableAndNextCourse,
+  useClearTimetableMutation,
+  useCreateCourseMutation,
+  useDeleteCourseMutation,
+  useTimetableQuery,
+  useUpdateCourseMutation,
+} from '../../shared/api/useTimetableQueries';
 import { BuildingSummary } from '../../shared/types/api';
 import {
   Course,
@@ -115,15 +116,39 @@ export const TimetablePanel: React.FC<TimetablePanelProps> = ({
   onClose,
   onOpenRouteOnMap,
 }) => {
-  const [courses, setCourses] = useState<Course[]>([]);
-  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
-  const [nextRefreshKey, setNextRefreshKey] = useState<number>(0);
-  const [loadStatus, setLoadStatus] = useState<
-    'idle' | 'loading' | 'loaded' | 'error'
-  >('idle');
-  const [loading, setLoading] = useState<boolean>(false);
-  const [saving, setSaving] = useState<boolean>(false);
-  const [errorText, setErrorText] = useState<string | null>(null);
+  const timetableQuery = useTimetableQuery(isAuthenticated);
+  const createCourseMutation = useCreateCourseMutation();
+  const updateCourseMutation = useUpdateCourseMutation();
+  const deleteCourseMutation = useDeleteCourseMutation();
+  const clearTimetableMutation = useClearTimetableMutation();
+
+  const courses = useMemo(
+    () => (isAuthenticated ? (timetableQuery.data?.courses ?? []) : []),
+    [isAuthenticated, timetableQuery.data]
+  );
+  const updatedAt = isAuthenticated
+    ? (timetableQuery.data?.updatedAt ?? null)
+    : null;
+  const loadStatus: 'idle' | 'loading' | 'loaded' | 'error' = !isAuthenticated
+    ? 'idle'
+    : timetableQuery.isError
+    ? 'error'
+    : timetableQuery.isPending
+    ? 'loading'
+    : 'loaded';
+  const loading = isAuthenticated && timetableQuery.isPending;
+  const saving =
+    createCourseMutation.isPending ||
+    updateCourseMutation.isPending ||
+    deleteCourseMutation.isPending ||
+    clearTimetableMutation.isPending;
+  const [actionError, setActionError] = useState<string | null>(null);
+  const queryErrorText = timetableQuery.error
+    ? timetableQuery.error instanceof TimetableApiError
+      ? timetableQuery.error.message
+      : '시간표를 불러오지 못했어요.'
+    : null;
+  const errorText = actionError ?? queryErrorText;
 
   // 뷰 전환 & 모바일 요일 선택
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -149,40 +174,6 @@ export const TimetablePanel: React.FC<TimetablePanelProps> = ({
 
   // 전체 삭제 확인
   const [confirmClearOpen, setConfirmClearOpen] = useState<boolean>(false);
-
-  const loadTimetable = useCallback(async () => {
-    if (!isAuthenticated) return;
-    setLoading(true);
-    setLoadStatus('loading');
-    setErrorText(null);
-    try {
-      const res = await fetchMyTimetable();
-      setCourses(res.courses);
-      setUpdatedAt(res.updatedAt);
-      setLoadStatus('loaded');
-      setNextRefreshKey((k) => k + 1);
-    } catch (err) {
-      setLoadStatus('error');
-      setErrorText(
-        err instanceof TimetableApiError
-          ? err.message
-          : '시간표를 불러오지 못했어요.'
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [isAuthenticated]);
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      void loadTimetable();
-    } else {
-      setCourses([]);
-      setUpdatedAt(null);
-      setLoadStatus('idle');
-      setErrorText(null);
-    }
-  }, [isAuthenticated, loadTimetable]);
 
   const visibleDays = useMemo<Day[]>(() => {
     const base: Day[] = ['MON', 'TUE', 'WED', 'THU', 'FRI'];
@@ -312,64 +303,54 @@ export const TimetablePanel: React.FC<TimetablePanelProps> = ({
         : {}),
     };
 
-    setSaving(true);
     setFormError(null);
     try {
       if (editingCourseId !== null) {
-        await updateTimetableCourse(editingCourseId, payload);
+        await updateCourseMutation.mutateAsync({
+          courseId: editingCourseId,
+          payload,
+        });
       } else {
-        await createTimetableCourse(payload);
+        await createCourseMutation.mutateAsync(payload);
       }
       closeForm();
-      await loadTimetable();
     } catch (err) {
       setFormError(
         err instanceof TimetableApiError
           ? err.message
           : '수업을 저장하지 못했어요.'
       );
-    } finally {
-      setSaving(false);
     }
   };
 
   const handleDeleteCourse = async (courseId: number) => {
-    setSaving(true);
-    setErrorText(null);
+    setActionError(null);
     try {
-      await deleteTimetableCourse(courseId);
+      await deleteCourseMutation.mutateAsync(courseId);
       if (editingCourseId === courseId) {
         closeForm();
       }
-      await loadTimetable();
     } catch (err) {
-      setErrorText(
+      setActionError(
         err instanceof TimetableApiError
           ? err.message
           : '수업을 삭제하지 못했어요.'
       );
-    } finally {
-      setSaving(false);
     }
   };
 
   const handleClearAll = async () => {
-    setSaving(true);
-    setErrorText(null);
+    setActionError(null);
     try {
-      await clearMyTimetable();
+      await clearTimetableMutation.mutateAsync();
       setConfirmClearOpen(false);
       closeForm();
-      setCourses([]);
-      setUpdatedAt(null);
     } catch (err) {
-      setErrorText(
+      setActionError(
         err instanceof TimetableApiError
           ? err.message
           : '시간표를 비우지 못했어요.'
       );
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -461,7 +442,10 @@ export const TimetablePanel: React.FC<TimetablePanelProps> = ({
                 <button
                   type="button"
                   className="retry-btn"
-                  onClick={() => void loadTimetable()}
+                  onClick={() => {
+                    setActionError(null);
+                    void timetableQuery.refetch();
+                  }}
                 >
                   다시 시도
                 </button>
@@ -469,7 +453,6 @@ export const TimetablePanel: React.FC<TimetablePanelProps> = ({
             )}
 
             <NextCourseBanner
-              refreshKey={nextRefreshKey}
               hasCourses={courses.length > 0}
               onOpenRouteOnMap={onOpenRouteOnMap}
             />
@@ -478,7 +461,9 @@ export const TimetablePanel: React.FC<TimetablePanelProps> = ({
               <TimetablePasteSection
                 existingCount={courses.length}
                 existingStatus={loadStatus}
-                onSaved={loadTimetable}
+                onSaved={async () => {
+                  await invalidateTimetableAndNextCourse();
+                }}
                 onClose={() => setIsPasteOpen(false)}
               />
             )}
