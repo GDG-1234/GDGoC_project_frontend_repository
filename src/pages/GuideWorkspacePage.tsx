@@ -10,14 +10,16 @@ import {
   ApiClientError,
   calculateRoute,
   fetchBuildingDetail,
-  fetchBuildings,
-  fetchMapInfo,
   fetchNearestPlace,
   formatDurationText,
   formatFloorLabel,
   formatStepActionLabel,
   searchPlaces,
 } from '../shared/api/apiClient';
+import {
+  useBuildingsQuery,
+  useMapInfoQuery,
+} from '../shared/api/useMapQueries';
 import { useRouteUiStore } from '../shared/store/useRouteUiStore';
 import {
   DEFAULT_ARTIFACT_TITLE,
@@ -41,8 +43,6 @@ import { fetchNextCourse } from '../shared/api/timetableApi';
 import { MOCK_MAP_INFO, MOCK_PLACES } from '../shared/data/mockApiV1Data';
 import {
   BuildingDetailResponse,
-  BuildingSummary,
-  MapInfoResponse,
   PlaceSummary,
   Point,
   RouteMode,
@@ -253,9 +253,14 @@ export const GuideWorkspacePage: React.FC = () => {
   const clearRouteSelection = useRouteUiStore((s) => s.clearRouteSelection);
   const resetRouteUi = useRouteUiStore((s) => s.resetRouteUi);
 
-  const [hasServerError, setHasServerError] = useState<boolean>(false);
-  const [mapInfo, setMapInfo] = useState<MapInfoResponse>(MOCK_MAP_INFO);
-  const [buildings, setBuildings] = useState<BuildingSummary[]>([]);
+  const mapInfoQuery = useMapInfoQuery(useMock);
+  const buildingsQuery = useBuildingsQuery(useMock);
+  const mapInfo = mapInfoQuery.data ?? MOCK_MAP_INFO;
+  const buildings = buildingsQuery.data ?? [];
+  const mapLoadError = mapInfoQuery.error ?? buildingsQuery.error;
+
+  const [routeServerError, setRouteServerError] = useState<boolean>(false);
+  const hasServerError = routeServerError || Boolean(mapLoadError);
   const [selectedBuilding, setSelectedBuilding] =
     useState<BuildingDetailResponse | null>(null);
 
@@ -343,31 +348,23 @@ export const GuideWorkspacePage: React.FC = () => {
       )
     : [];
 
-  const loadMapAndBuildings = useCallback(async () => {
-    try {
-      const [mInfo, bList] = await Promise.all([
-        fetchMapInfo(),
-        fetchBuildings(),
-      ]);
-      setMapInfo(mInfo);
-      setBuildings(bList.items);
-      setHasServerError(false);
-      setArtifactError(null);
-      return true;
-    } catch (err) {
-      setHasServerError(true);
-      if (err instanceof ApiClientError) {
-        setArtifactError(err.message);
-      } else {
-        setArtifactError('백엔드 서버와 연결할 수 없습니다.');
-      }
-      return false;
-    }
-  }, [setArtifactError]);
+  const displayedArtifactError =
+    artifactError ??
+    (mapLoadError instanceof ApiClientError
+      ? mapLoadError.message
+      : mapLoadError
+      ? '백엔드 서버와 연결할 수 없습니다.'
+      : null);
 
-  useEffect(() => {
-    void loadMapAndBuildings();
-  }, [useMock, loadMapAndBuildings]);
+  const loadMapAndBuildings = useCallback(async () => {
+    setRouteServerError(false);
+    setArtifactError(null);
+    const [mapRes, buildingsRes] = await Promise.all([
+      mapInfoQuery.refetch(),
+      buildingsQuery.refetch(),
+    ]);
+    return !mapRes.isError && !buildingsRes.isError;
+  }, [mapInfoQuery, buildingsQuery, setArtifactError]);
 
   const refreshConversations = useCallback(async () => {
     try {
@@ -400,7 +397,7 @@ export const GuideWorkspacePage: React.FC = () => {
           const me = await fetchMe();
           if (!active) return;
           setCurrentUser(me);
-          setHasServerError(false);
+          setRouteServerError(false);
           const convList = await fetchConversations();
           if (!active) return;
           setConversations(convList.items);
@@ -581,7 +578,7 @@ export const GuideWorkspacePage: React.FC = () => {
 
   const handleFallbackToMock = () => {
     setUseMock(true);
-    setHasServerError(false);
+    setRouteServerError(false);
     clearRouteSelection();
     setRouteResult(null);
     setSelectedBuilding(null);
@@ -670,7 +667,7 @@ export const GuideWorkspacePage: React.FC = () => {
       if (reqId !== requestIdRef.current) return;
       const isConnErr =
         err instanceof ApiClientError && err.code === 'INTERNAL_ERROR';
-      if (isConnErr) setHasServerError(true);
+      if (isConnErr) setRouteServerError(true);
       const errMsg =
         err instanceof ApiClientError
           ? err.message
@@ -876,7 +873,7 @@ export const GuideWorkspacePage: React.FC = () => {
         setIsLoading(false);
         const isConnErr =
           err instanceof ApiClientError && err.code === 'INTERNAL_ERROR';
-        if (isConnErr) setHasServerError(true);
+        if (isConnErr) setRouteServerError(true);
         const msg =
           err instanceof ApiClientError
             ? err.message
@@ -964,7 +961,7 @@ export const GuideWorkspacePage: React.FC = () => {
     } catch (err) {
       const isConnErr =
         err instanceof ApiClientError && err.code === 'INTERNAL_ERROR';
-      if (isConnErr) setHasServerError(true);
+      if (isConnErr) setRouteServerError(true);
       const msg =
         err instanceof ApiClientError
           ? err.message
@@ -1440,11 +1437,12 @@ export const GuideWorkspacePage: React.FC = () => {
             </div>
           </div>
 
-          {(hasServerError || artifactError) && (
+          {(hasServerError || displayedArtifactError) && (
             <div className="artifact-error-banner" role="alert">
               <div className="artifact-error-copy">
                 <strong>
-                  {artifactError || '실서버(/api/v1)에 연결할 수 없습니다.'}
+                  {displayedArtifactError ||
+                    '실서버(/api/v1)에 연결할 수 없습니다.'}
                 </strong>
                 {hasServerError && !useMock && (
                   <span>
