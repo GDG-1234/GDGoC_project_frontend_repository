@@ -16,7 +16,7 @@ export const ComposerMetaBar: React.FC<ComposerMetaBarProps> = ({
       className={
         compact
           ? 'mt-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-[11px] text-[#999]'
-          : 'mt-auto flex flex-wrap items-center justify-center gap-x-2 gap-y-1 px-4 pb-5 pt-3 text-center text-[11px] text-[#999]'
+          : 'absolute inset-x-0 bottom-[17px] flex flex-wrap items-center justify-center gap-x-2 gap-y-1 px-5 text-center text-[11px] text-[#999] max-[760px]:bottom-2.5'
       }
     >
       {remainingToday !== null && (
