@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { RouteMode } from '../../shared/types/api';
 import type { ChatArtifactPayload } from '../../shared/types/ui';
 import { Icon, type IconName } from '../../shared/ui/Icon';
+import { ComposerMetaBar } from './ComposerMetaBar';
+import { QuickPromptChips } from './QuickPromptChips';
 
 export type { ChatArtifactPayload };
 
@@ -193,11 +195,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
             ))}
           </div>
         </div>
-        <p className="disclaimer">
-          {remainingToday !== null
-            ? `오늘 남은 메시지 ${remainingToday} / 50 · 아코봇은 실수를 할 수 있어요.`
-            : '아코봇은 실수를 할 수 있어요. 중요한 정보는 한 번 더 확인해 주세요.'}
-        </p>
+        <ComposerMetaBar remainingToday={remainingToday} />
       </main>
     );
   }
@@ -325,7 +323,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
       </div>
 
       <div className="conversation-composer">
-        {showRouteOptions && (
+        {showRouteOptions ? (
           <div className="composer-route-options" role="group" aria-label="경로 옵션">
             <button
               type="button"
@@ -358,6 +356,12 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
               계단 피하기
             </button>
           </div>
+        ) : (
+          <QuickPromptChips
+            useMock={useMock}
+            disabled={isInputBusy}
+            onSelectPrompt={onSendMessage}
+          />
         )}
         <Composer
           compact
@@ -365,11 +369,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
           placeholder={composerPlaceholder}
           onSubmit={onSendMessage}
         />
-        <p>
-          {remainingToday !== null
-            ? `오늘 남은 메시지 ${remainingToday} / 50 · 아코봇은 실수를 할 수 있어요.`
-            : '아코봇은 실수를 할 수 있어요. 중요한 정보는 한 번 더 확인해 주세요.'}
-        </p>
+        <ComposerMetaBar remainingToday={remainingToday} compact />
       </div>
     </main>
   );

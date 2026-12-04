@@ -117,6 +117,57 @@ function createId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+const REMAINING_QUOTA_STORAGE_KEY = 'akobot_remaining_today_v1';
+
+function getLocalDateKey(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function readStoredRemainingToday(userId: number): number | null {
+  try {
+    const raw = window.sessionStorage.getItem(REMAINING_QUOTA_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      userId?: number;
+      date?: string;
+      count?: number;
+    };
+    if (
+      parsed.userId === userId &&
+      parsed.date === getLocalDateKey() &&
+      typeof parsed.count === 'number'
+    ) {
+      return parsed.count;
+    }
+  } catch {
+    // ignore storage read error
+  }
+  return null;
+}
+
+function writeStoredRemainingToday(userId: number, count: number): void {
+  try {
+    window.sessionStorage.setItem(
+      REMAINING_QUOTA_STORAGE_KEY,
+      JSON.stringify({ userId, date: getLocalDateKey(), count })
+    );
+  } catch {
+    // ignore storage write error
+  }
+}
+
+function clearStoredRemainingToday(): void {
+  try {
+    window.sessionStorage.removeItem(REMAINING_QUOTA_STORAGE_KEY);
+  } catch {
+    // ignore storage remove error
+  }
+}
+
 function mapServerMessage(
   msg: MessageResponse,
   fallbackCenter?: Point
@@ -383,6 +434,7 @@ export const GuideWorkspacePage: React.FC = () => {
         setCurrentUser(null);
         setActiveConversationId(null);
         setRemainingToday(null);
+        clearStoredRemainingToday();
         clearArtifactHistory();
         if (hadSignedInUserRef.current) {
           hadSignedInUserRef.current = false;
@@ -400,6 +452,7 @@ export const GuideWorkspacePage: React.FC = () => {
           const me = await fetchMe();
           if (!active) return;
           setCurrentUser(me);
+          setRemainingToday(readStoredRemainingToday(me.id));
           setRouteServerError(false);
         } catch (err) {
           if (!active) return;
@@ -453,6 +506,7 @@ export const GuideWorkspacePage: React.FC = () => {
     setMessages([]);
     setActiveConversationId(null);
     setRemainingToday(null);
+    clearStoredRemainingToday();
     setRouteResult(null);
     setSelectedBuilding(null);
     resetRouteUi();
@@ -774,6 +828,7 @@ export const GuideWorkspacePage: React.FC = () => {
           assistantMsg,
         ]);
         setRemainingToday(res.remainingToday);
+        writeStoredRemainingToday(currentUser.id, res.remainingToday);
 
         if (assistantMsg.artifact) {
           registerArtifact(assistantMsg.artifact);
