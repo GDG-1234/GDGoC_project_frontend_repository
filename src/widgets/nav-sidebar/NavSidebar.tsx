@@ -1,8 +1,9 @@
 import React from 'react';
 import { ConversationSummary, UserResponse } from '../../shared/types/portal';
+import type { NavSectionKey } from '../../shared/types/ui';
 import { Icon, type IconName } from '../../shared/ui/Icon';
 
-export type NavSectionKey = 'chat' | 'map' | 'timetable' | 'saved' | 'notice';
+export type { NavSectionKey };
 
 export interface SidebarHistoryItem {
   id: string;
