@@ -170,8 +170,7 @@ button {
   padding: 0 10px 4px;
 }
 
-.eyebrow,
-.overline {
+.eyebrow {
   color: #999;
   font-family: "Plus Jakarta Sans", sans-serif;
   font-size: 9px;
@@ -1693,10 +1692,6 @@ button {
   .mobile-header .brand {
     font-size: 17px;
   }
-  .mobile-header .brand-mark {
-    width: 25px;
-    height: 25px;
-  }
   .chat-main {
     height: calc(100dvh - 58px);
   }
@@ -1708,14 +1703,6 @@ button {
     font-size: 35px;
     line-height: 1.27;
     letter-spacing: -1.8px;
-  }
-  .intro-mark {
-    margin-bottom: 14px;
-    transform: scale(0.86);
-  }
-  .overline {
-    margin-bottom: 10px;
-    font-size: 8px;
   }
   .lead {
     margin: 14px 0 26px;
