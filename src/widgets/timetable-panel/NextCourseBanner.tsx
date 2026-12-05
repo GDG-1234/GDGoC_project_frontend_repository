@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { formatDurationText, searchPlaces } from '../../shared/api/apiClient';
 import { TimetableApiError } from '../../shared/api/timetableApi';
 import { useNextCourseQuery } from '../../shared/api/useTimetableQueries';
+import { useRouteUiStore } from '../../shared/store/useRouteUiStore';
 import { PlaceSummary, RouteMode } from '../../shared/types/api';
 import { NextCourseResponse } from '../../shared/types/timetable';
 import { Icon } from '../../shared/ui/Icon';
@@ -52,8 +53,12 @@ export const NextCourseBanner: React.FC<NextCourseBannerProps> = ({
   hasCourses,
   onOpenRouteOnMap,
 }) => {
-  const [mode, setMode] = useState<RouteMode>('FASTEST');
-  const [avoidStairs, setAvoidStairs] = useState<boolean>(false);
+  const [mode, setMode] = useState<RouteMode>(
+    () => useRouteUiStore.getState().mode
+  );
+  const [avoidStairs, setAvoidStairs] = useState<boolean>(
+    () => useRouteUiStore.getState().avoidStairs
+  );
   const [selectedOrigin, setSelectedOrigin] = useState<PlaceSummary | null>(
     null
   );
@@ -92,6 +97,7 @@ export const NextCourseBanner: React.FC<NextCourseBannerProps> = ({
     const q = originQuery.trim();
     if (!isOriginSearchVisible || !q) {
       setOriginResults([]);
+      setSearchingOrigin(false);
       return;
     }
     let cancelled = false;
@@ -107,7 +113,7 @@ export const NextCourseBanner: React.FC<NextCourseBannerProps> = ({
         .finally(() => {
           if (!cancelled) setSearchingOrigin(false);
         });
-    }, 180);
+    }, 300);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);

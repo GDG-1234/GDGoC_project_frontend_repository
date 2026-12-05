@@ -145,8 +145,15 @@ export function useWorkspaceChat({
 
     setIsStepsSheetOpen(false);
     if (section === 'saved') {
-      if (!mapNav.selectedBuilding) setArtifactTitle('건물 · 편의시설 지도');
-    } else if (!mapNav.routeResult) {
+      setArtifactTitle(
+        mapNav.selectedBuilding
+          ? `${mapNav.selectedBuilding.name} 정보`
+          : '건물 · 편의시설 지도'
+      );
+    } else if (mapNav.routeResult) {
+      const { from, to } = mapNav.routeResult.summary;
+      setArtifactTitle(`${from.name} → ${to.name}`);
+    } else {
       setArtifactTitle(DEFAULT_ARTIFACT_TITLE);
     }
     setArtifact('map');
