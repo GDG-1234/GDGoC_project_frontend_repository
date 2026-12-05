@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { formatDurationText, searchPlaces } from '../../shared/api/apiClient';
 import { TimetableApiError } from '../../shared/api/timetableApi';
 import { useNextCourseQuery } from '../../shared/api/useTimetableQueries';
+import { useRouteUiStore } from '../../shared/store/useRouteUiStore';
 import { PlaceSummary, RouteMode } from '../../shared/types/api';
 import { NextCourseResponse } from '../../shared/types/timetable';
 import { Icon } from '../../shared/ui/Icon';
@@ -52,8 +53,9 @@ export const NextCourseBanner: React.FC<NextCourseBannerProps> = ({
   hasCourses,
   onOpenRouteOnMap,
 }) => {
-  const [mode, setMode] = useState<RouteMode>('FASTEST');
-  const [avoidStairs, setAvoidStairs] = useState<boolean>(false);
+  const mode = useRouteUiStore((s) => s.mode);
+  const avoidStairs = useRouteUiStore((s) => s.avoidStairs);
+  const setRouteOptions = useRouteUiStore((s) => s.setRouteOptions);
   const [selectedOrigin, setSelectedOrigin] = useState<PlaceSummary | null>(
     null
   );
@@ -92,6 +94,7 @@ export const NextCourseBanner: React.FC<NextCourseBannerProps> = ({
     const q = originQuery.trim();
     if (!isOriginSearchVisible || !q) {
       setOriginResults([]);
+      setSearchingOrigin(false);
       return;
     }
     let cancelled = false;
@@ -107,7 +110,7 @@ export const NextCourseBanner: React.FC<NextCourseBannerProps> = ({
         .finally(() => {
           if (!cancelled) setSearchingOrigin(false);
         });
-    }, 180);
+    }, 300);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -146,14 +149,14 @@ export const NextCourseBanner: React.FC<NextCourseBannerProps> = ({
                 <button
                   type="button"
                   className={mode === 'FASTEST' ? 'option-chip active' : 'option-chip'}
-                  onClick={() => setMode('FASTEST')}
+                  onClick={() => setRouteOptions({ mode: 'FASTEST' })}
                 >
                   빠른 길
                 </button>
                 <button
                   type="button"
                   className={mode === 'EASIEST' ? 'option-chip active' : 'option-chip'}
-                  onClick={() => setMode('EASIEST')}
+                  onClick={() => setRouteOptions({ mode: 'EASIEST' })}
                 >
                   편한 길
                 </button>
@@ -161,7 +164,7 @@ export const NextCourseBanner: React.FC<NextCourseBannerProps> = ({
                   type="button"
                   className={avoidStairs ? 'option-chip active' : 'option-chip'}
                   aria-pressed={avoidStairs}
-                  onClick={() => setAvoidStairs((prev) => !prev)}
+                  onClick={() => setRouteOptions({ avoidStairs: !avoidStairs })}
                 >
                   계단 피하기
                 </button>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatFloorLabel } from '../../shared/api/apiClient';
 import {
   parseTimetableText,
   replaceMyTimetable,
@@ -195,7 +196,7 @@ export const TimetablePasteSection: React.FC<TimetablePasteSectionProps> = ({
                           ? ` · ${
                               course.location.precision === 'FLOOR' &&
                               course.location.floor !== null
-                                ? `${course.location.floor}층 연결`
+                                ? `${formatFloorLabel(course.location.floor)} 연결`
                                 : '건물 연결'
                             }`
                           : ' · 위치 미연결'}
