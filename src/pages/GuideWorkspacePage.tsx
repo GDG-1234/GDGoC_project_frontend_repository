@@ -75,9 +75,8 @@ export const GuideWorkspacePage: React.FC = () => {
   const auth = useAuthSession({
     onSignedIn: () => mapNav.setRouteServerError(false),
     onSignedOut: () => resetChatSessionRef.current(),
-    onBeforeSignOut: () => {
+    onSessionReset: () => {
       resetChatSessionRef.current({ clearMessages: true });
-      mapNav.bumpRequestId();
       mapNav.clearNavigationView();
       resetRouteUi();
       resetWorkspaceUi();

@@ -63,13 +63,13 @@ function clearStoredRemainingToday(): void {
 interface UseAuthSessionOptions {
   onSignedIn?: () => void;
   onSignedOut?: () => void;
-  onBeforeSignOut?: () => void;
+  onSessionReset?: () => void;
 }
 
 export function useAuthSession({
   onSignedIn,
   onSignedOut,
-  onBeforeSignOut,
+  onSessionReset,
 }: UseAuthSessionOptions = {}) {
   const [currentUser, setCurrentUser] = useState<UserResponse | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
@@ -85,10 +85,10 @@ export function useAuthSession({
   );
 
   const hadSignedInUserRef = useRef(false);
-  const callbacksRef = useRef({ onSignedIn, onSignedOut, onBeforeSignOut });
+  const callbacksRef = useRef({ onSignedIn, onSignedOut, onSessionReset });
   useEffect(() => {
-    callbacksRef.current = { onSignedIn, onSignedOut, onBeforeSignOut };
-  }, [onSignedIn, onSignedOut, onBeforeSignOut]);
+    callbacksRef.current = { onSignedIn, onSignedOut, onSessionReset };
+  }, [onSignedIn, onSignedOut, onSessionReset]);
 
   useEffect(() => {
     let active = true;
@@ -99,10 +99,13 @@ export function useAuthSession({
         setRemainingToday(null);
         clearStoredRemainingToday();
         clearArtifactHistory();
-        callbacksRef.current.onSignedOut?.();
         if (hadSignedInUserRef.current) {
+          // 토큰 만료·타 탭 로그아웃·EMAIL_NOT_ALLOWED 등 비자발적 세션 종료 시에도 전체 상태 초기화
           hadSignedInUserRef.current = false;
+          callbacksRef.current.onSessionReset?.();
           clearSessionQueryCache();
+        } else {
+          callbacksRef.current.onSignedOut?.();
         }
         setAuthLoading(false);
         return;
@@ -186,7 +189,8 @@ export function useAuthSession({
     setAuthError(null);
     setRemainingToday(null);
     clearStoredRemainingToday();
-    callbacksRef.current.onBeforeSignOut?.();
+    hadSignedInUserRef.current = false;
+    callbacksRef.current.onSessionReset?.();
     clearSessionQueryCache();
     await signOutFirebase();
   }, [setIsLogoutConfirmOpen]);

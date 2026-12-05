@@ -154,6 +154,7 @@ export function useWorkspaceChat({
 
   const handleSelectConversation = async (convId: number) => {
     const sessionVer = ++chatSessionVersionRef.current;
+    mapNav.bumpRequestId();
     setIsLoading(false);
     setIsLoadingConversation(true);
     setActiveSection('chat');
@@ -366,6 +367,7 @@ export function useWorkspaceChat({
     }
 
     if (intent.kind === 'ROUTE') {
+      const sessionVer = chatSessionVersionRef.current;
       const nextMode = intent.mode ?? mode;
       const nextAvoidRoad = intent.avoidRoad ?? avoidRoad;
       const usedDefaultOrigin = !intent.fromQuery && !fromPlace;
@@ -377,6 +379,7 @@ export function useWorkspaceChat({
             : Promise.resolve(fromPlace ?? (await resolvePlaceByQuery('정문'))),
           resolvePlaceByQuery(intent.toQuery),
         ]);
+        if (sessionVer !== chatSessionVersionRef.current) return;
 
         if (!resolvedFrom || !resolvedTo) {
           setIsLoading(false);
@@ -404,6 +407,7 @@ export function useWorkspaceChat({
           usedDefaultOrigin
         );
       } catch (err) {
+        if (sessionVer !== chatSessionVersionRef.current) return;
         setIsLoading(false);
         const isConnErr =
           err instanceof ApiClientError && err.code === 'INTERNAL_ERROR';
@@ -421,6 +425,7 @@ export function useWorkspaceChat({
       return;
     }
 
+    const sessionVer = chatSessionVersionRef.current;
     setIsLoading(true);
     try {
       const matchedBuilding = resolveBuildingByQuery(
@@ -429,6 +434,7 @@ export function useWorkspaceChat({
       );
       if (matchedBuilding) {
         const detail = await fetchBuildingDetail(matchedBuilding.id);
+        if (sessionVer !== chatSessionVersionRef.current) return;
         const artifactId = createId('artifact');
         const payload: ChatArtifactPayload = {
           id: artifactId,
@@ -450,8 +456,10 @@ export function useWorkspaceChat({
       }
 
       const place = await resolvePlaceByQuery(intent.query);
+      if (sessionVer !== chatSessionVersionRef.current) return;
       if (place && place.buildingId !== null) {
         const detail = await fetchBuildingDetail(place.buildingId);
+        if (sessionVer !== chatSessionVersionRef.current) return;
         const artifactId = createId('artifact');
         const payload: ChatArtifactPayload = {
           id: artifactId,
@@ -496,6 +504,7 @@ export function useWorkspaceChat({
         }
       );
     } catch (err) {
+      if (sessionVer !== chatSessionVersionRef.current) return;
       const isConnErr =
         err instanceof ApiClientError && err.code === 'INTERNAL_ERROR';
       if (isConnErr) mapNav.setRouteServerError(true);
@@ -509,7 +518,9 @@ export function useWorkspaceChat({
         canFallbackToMock: !useMock,
       });
     } finally {
-      setIsLoading(false);
+      if (sessionVer === chatSessionVersionRef.current) {
+        setIsLoading(false);
+      }
     }
   };
 

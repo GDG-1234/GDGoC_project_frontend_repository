@@ -106,6 +106,7 @@ export function useMapNavigation({
   }, []);
 
   const clearNavigationView = useCallback(() => {
+    requestIdRef.current += 1;
     clearRouteSelection();
     setRouteResult(null);
     setSelectedBuilding(null);
@@ -362,24 +363,30 @@ export function useMapNavigation({
   const handleMapPixelClick = async (x: number, y: number) => {
     const target = mapPickTarget;
     if (!target) return;
+    const reqId = ++requestIdRef.current;
     try {
       const nearest = await fetchNearestPlace({ x, y, floor: 0 });
+      if (reqId !== requestIdRef.current) return;
       setMapPickTarget(null);
       await applyEndpointSelection(nearest.place, target);
     } catch (err) {
+      if (reqId !== requestIdRef.current) return;
       if (err instanceof ApiClientError) setArtifactError(err.message);
     }
   };
 
   const handleSelectBuildingOnMap = async (buildingId: number) => {
+    const reqId = ++requestIdRef.current;
     try {
       const detail = await fetchBuildingDetail(buildingId);
+      if (reqId !== requestIdRef.current) return;
       setSelectedBuilding(detail);
       if (!routeResult) {
         setArtifactTitle(`${detail.name} 정보`);
       }
       setArtifactError(null);
     } catch (err) {
+      if (reqId !== requestIdRef.current) return;
       if (err instanceof ApiClientError) setArtifactError(err.message);
     }
   };
@@ -389,9 +396,11 @@ export function useMapNavigation({
     buildingName: string,
     target: 'FROM' | 'TO'
   ) => {
+    const reqId = ++requestIdRef.current;
     setArtifactError(null);
     try {
       const res = await searchPlaces({ q: buildingName, limit: 20 });
+      if (reqId !== requestIdRef.current) return;
       const place =
         res.items.find(
           (p) => p.buildingId === buildingId && p.name === buildingName
@@ -407,6 +416,7 @@ export function useMapNavigation({
 
       await applyEndpointSelection(place, target);
     } catch (err) {
+      if (reqId !== requestIdRef.current) return;
       if (err instanceof ApiClientError) setArtifactError(err.message);
     }
   };
