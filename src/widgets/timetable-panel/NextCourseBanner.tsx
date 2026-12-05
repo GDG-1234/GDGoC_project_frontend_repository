@@ -53,9 +53,12 @@ export const NextCourseBanner: React.FC<NextCourseBannerProps> = ({
   hasCourses,
   onOpenRouteOnMap,
 }) => {
-  const mode = useRouteUiStore((s) => s.mode);
-  const avoidStairs = useRouteUiStore((s) => s.avoidStairs);
-  const setRouteOptions = useRouteUiStore((s) => s.setRouteOptions);
+  const [mode, setMode] = useState<RouteMode>(
+    () => useRouteUiStore.getState().mode
+  );
+  const [avoidStairs, setAvoidStairs] = useState<boolean>(
+    () => useRouteUiStore.getState().avoidStairs
+  );
   const [selectedOrigin, setSelectedOrigin] = useState<PlaceSummary | null>(
     null
   );
@@ -149,14 +152,14 @@ export const NextCourseBanner: React.FC<NextCourseBannerProps> = ({
                 <button
                   type="button"
                   className={mode === 'FASTEST' ? 'option-chip active' : 'option-chip'}
-                  onClick={() => setRouteOptions({ mode: 'FASTEST' })}
+                  onClick={() => setMode('FASTEST')}
                 >
                   빠른 길
                 </button>
                 <button
                   type="button"
                   className={mode === 'EASIEST' ? 'option-chip active' : 'option-chip'}
-                  onClick={() => setRouteOptions({ mode: 'EASIEST' })}
+                  onClick={() => setMode('EASIEST')}
                 >
                   편한 길
                 </button>
@@ -164,7 +167,7 @@ export const NextCourseBanner: React.FC<NextCourseBannerProps> = ({
                   type="button"
                   className={avoidStairs ? 'option-chip active' : 'option-chip'}
                   aria-pressed={avoidStairs}
-                  onClick={() => setRouteOptions({ avoidStairs: !avoidStairs })}
+                  onClick={() => setAvoidStairs((prev) => !prev)}
                 >
                   계단 피하기
                 </button>
