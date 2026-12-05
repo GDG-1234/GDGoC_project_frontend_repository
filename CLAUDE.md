@@ -13,6 +13,8 @@ AI 코딩 도구(Claude Code, Cursor, Copilot, Antigravity 등)가 이 저장소
 ```bash
 npm install          # 의존성 설치
 npm run dev          # 개발 서버 실행
+npm run lint         # ESLint 코드 정적 검사
+npm test             # Vitest 단위 테스트 실행 (watch 모드: npm run test:watch)
 npm run build        # 타입 체크(tsc -b) 및 프로덕션 빌드
 npm run preview      # 빌드 결과물 프리뷰
 ```
