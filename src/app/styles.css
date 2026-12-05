@@ -534,6 +534,16 @@ button {
   color: var(--muted, #71717a);
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
+}
+
+.empty-chat .conversation-loading-bar {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 0;
+  z-index: 2;
 }
 
 .inline-actions {
