@@ -21,80 +21,20 @@ import {
   NextCourseRouteOptions,
 } from './NextCourseBanner';
 import { TimetablePasteSection } from './TimetablePasteSection';
-
-export const DAY_ORDER: Day[] = [
-  'MON',
-  'TUE',
-  'WED',
-  'THU',
-  'FRI',
-  'SAT',
-  'SUN',
-];
-
-export const DAY_LABELS: Record<Day, string> = {
-  MON: '월',
-  TUE: '화',
-  WED: '수',
-  THU: '목',
-  FRI: '금',
-  SAT: '토',
-  SUN: '일',
-};
-
-const HOUR_HEIGHT_PX = 48;
-
-function timeToMinutes(hhmm: string): number {
-  const [h, m] = hhmm.split(':').map(Number);
-  if (Number.isNaN(h) || Number.isNaN(m)) return 9 * 60;
-  return h * 60 + m;
-}
-
-function getLocationBadge(course: Course): {
-  label: string;
-  tone: 'floor' | 'building' | 'none';
-} {
-  if (!course.location) {
-    return { label: '위치 미연결', tone: 'none' };
-  }
-  if (course.location.precision === 'FLOOR' && course.location.floor !== null) {
-    return {
-      label: `${course.location.floor < 0 ? `B${Math.abs(course.location.floor)}` : course.location.floor}층 안내`,
-      tone: 'floor',
-    };
-  }
-  return { label: '건물 안내', tone: 'building' };
-}
-
-function formatCourseRoom(course: Course): string {
-  const parts: string[] = [];
-  if (course.buildingName) parts.push(course.buildingName);
-  if (course.roomNumber) parts.push(course.roomNumber);
-  if (parts.length > 0) return parts.join(' ');
-  if (course.room) return course.room;
-  if (course.roomDescription) return course.roomDescription;
-  return '강의실 미지정';
-}
-
-interface CourseFormState {
-  name: string;
-  day: Day;
-  startTime: string;
-  endTime: string;
-  buildingName: string;
-  roomNumber: string;
-  roomDescription: string;
-}
-
-const EMPTY_FORM: CourseFormState = {
-  name: '',
-  day: 'MON',
-  startTime: '10:30',
-  endTime: '12:00',
-  buildingName: '',
-  roomNumber: '',
-  roomDescription: '',
-};
+import {
+  buildCourseShadeMap,
+  CourseFormState,
+  DAY_LABELS,
+  DAY_ORDER,
+  EMPTY_COURSE_FORM,
+  formatCourseRoom,
+  getDefaultSelectedDay,
+  getLocationBadge,
+  getTimetableHourRange,
+  getVisibleDays,
+  HOUR_HEIGHT_PX,
+  timeToMinutes,
+} from './timetableUtils';
 
 interface TimetablePanelProps {
   isAuthenticated: boolean;
@@ -152,12 +92,9 @@ export const TimetablePanel: React.FC<TimetablePanelProps> = ({
 
   // 뷰 전환 & 모바일 요일 선택
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [selectedDay, setSelectedDay] = useState<Day>(() => {
-    const jsDay = new Date().getDay(); // 0=Sun..6=Sat
-    const map: Day[] = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-    const today = map[jsDay];
-    return today === 'SAT' || today === 'SUN' ? 'MON' : today;
-  });
+  const [selectedDay, setSelectedDay] = useState<Day>(() =>
+    getDefaultSelectedDay()
+  );
 
   // 직접 입력 폼 (신규 추가 / 기존 수업 수정)
   const [isFormOpen, setIsFormOpen] = useState<boolean>(false);
@@ -169,52 +106,20 @@ export const TimetablePanel: React.FC<TimetablePanelProps> = ({
     buildingName: string;
     roomNumber: string;
   } | null>(null);
-  const [form, setForm] = useState<CourseFormState>(EMPTY_FORM);
+  const [form, setForm] = useState<CourseFormState>(EMPTY_COURSE_FORM);
   const [formError, setFormError] = useState<string | null>(null);
 
   // 전체 삭제 확인
   const [confirmClearOpen, setConfirmClearOpen] = useState<boolean>(false);
 
-  const visibleDays = useMemo<Day[]>(() => {
-    const base: Day[] = ['MON', 'TUE', 'WED', 'THU', 'FRI'];
-    if (courses.some((c) => c.day === 'SAT')) base.push('SAT');
-    if (courses.some((c) => c.day === 'SUN')) base.push('SUN');
-    return base;
-  }, [courses]);
+  const visibleDays = useMemo(() => getVisibleDays(courses), [courses]);
 
-  const { startHour, endHour } = useMemo(() => {
-    let minH = 9;
-    let maxH = 18;
-    for (const c of courses) {
-      const s = Math.floor(timeToMinutes(c.startTime) / 60);
-      const e = Math.ceil(timeToMinutes(c.endTime) / 60);
-      if (s < minH) minH = s;
-      if (e > maxH) maxH = e;
-    }
-    return {
-      startHour: Math.max(7, minH),
-      endHour: Math.min(23, Math.max(minH + 4, maxH)),
-    };
-  }, [courses]);
+  const { startHour, hours } = useMemo(
+    () => getTimetableHourRange(courses),
+    [courses]
+  );
 
-  const hours = useMemo(() => {
-    const arr: number[] = [];
-    for (let h = startHour; h < endHour; h += 1) arr.push(h);
-    return arr;
-  }, [startHour, endHour]);
-
-  const courseShadeMap = useMemo(() => {
-    const map = new Map<string, number>();
-    let idx = 0;
-    for (const c of courses) {
-      const key = c.name.trim();
-      if (!map.has(key)) {
-        map.set(key, idx % 6);
-        idx += 1;
-      }
-    }
-    return map;
-  }, [courses]);
+  const courseShadeMap = useMemo(() => buildCourseShadeMap(courses), [courses]);
 
   const sortedBuildingNames = useMemo(() => {
     const names = buildings.map((b) => b.name);
@@ -228,7 +133,7 @@ export const TimetablePanel: React.FC<TimetablePanelProps> = ({
     setIsPasteOpen(false);
     setEditingCourseId(null);
     setEditingOriginals(null);
-    setForm({ ...EMPTY_FORM, day: selectedDay });
+    setForm({ ...EMPTY_COURSE_FORM, day: selectedDay });
     setFormError(null);
     setIsFormOpen(true);
   };

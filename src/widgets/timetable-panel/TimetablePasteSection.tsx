@@ -7,7 +7,7 @@ import {
 } from '../../shared/api/timetableApi';
 import { Course, CourseInput } from '../../shared/types/timetable';
 import { Icon } from '../../shared/ui/Icon';
-import { DAY_LABELS } from './TimetablePanel';
+import { DAY_LABELS } from './timetableUtils';
 
 interface TimetablePasteSectionProps {
   existingCount: number;
