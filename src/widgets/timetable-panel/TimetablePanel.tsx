@@ -16,85 +16,20 @@ import {
   NextCourseResponse,
 } from '../../shared/types/timetable';
 import { Icon } from '../../shared/ui/Icon';
+import { CourseForm } from './CourseForm';
 import {
   NextCourseBanner,
   NextCourseRouteOptions,
 } from './NextCourseBanner';
+import { TimetableDayList } from './TimetableDayList';
 import { TimetablePasteSection } from './TimetablePasteSection';
-
-export const DAY_ORDER: Day[] = [
-  'MON',
-  'TUE',
-  'WED',
-  'THU',
-  'FRI',
-  'SAT',
-  'SUN',
-];
-
-export const DAY_LABELS: Record<Day, string> = {
-  MON: '월',
-  TUE: '화',
-  WED: '수',
-  THU: '목',
-  FRI: '금',
-  SAT: '토',
-  SUN: '일',
-};
-
-const HOUR_HEIGHT_PX = 48;
-
-function timeToMinutes(hhmm: string): number {
-  const [h, m] = hhmm.split(':').map(Number);
-  if (Number.isNaN(h) || Number.isNaN(m)) return 9 * 60;
-  return h * 60 + m;
-}
-
-function getLocationBadge(course: Course): {
-  label: string;
-  tone: 'floor' | 'building' | 'none';
-} {
-  if (!course.location) {
-    return { label: '위치 미연결', tone: 'none' };
-  }
-  if (course.location.precision === 'FLOOR' && course.location.floor !== null) {
-    return {
-      label: `${course.location.floor < 0 ? `B${Math.abs(course.location.floor)}` : course.location.floor}층 안내`,
-      tone: 'floor',
-    };
-  }
-  return { label: '건물 안내', tone: 'building' };
-}
-
-function formatCourseRoom(course: Course): string {
-  const parts: string[] = [];
-  if (course.buildingName) parts.push(course.buildingName);
-  if (course.roomNumber) parts.push(course.roomNumber);
-  if (parts.length > 0) return parts.join(' ');
-  if (course.room) return course.room;
-  if (course.roomDescription) return course.roomDescription;
-  return '강의실 미지정';
-}
-
-interface CourseFormState {
-  name: string;
-  day: Day;
-  startTime: string;
-  endTime: string;
-  buildingName: string;
-  roomNumber: string;
-  roomDescription: string;
-}
-
-const EMPTY_FORM: CourseFormState = {
-  name: '',
-  day: 'MON',
-  startTime: '10:30',
-  endTime: '12:00',
-  buildingName: '',
-  roomNumber: '',
-  roomDescription: '',
-};
+import { TimetableWeekGrid } from './TimetableWeekGrid';
+import {
+  CourseFormState,
+  EMPTY_COURSE_FORM,
+  getDefaultSelectedDay,
+  timeToMinutes,
+} from './timetableUtils';
 
 interface TimetablePanelProps {
   isAuthenticated: boolean;
@@ -152,12 +87,9 @@ export const TimetablePanel: React.FC<TimetablePanelProps> = ({
 
   // 뷰 전환 & 모바일 요일 선택
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [selectedDay, setSelectedDay] = useState<Day>(() => {
-    const jsDay = new Date().getDay(); // 0=Sun..6=Sat
-    const map: Day[] = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-    const today = map[jsDay];
-    return today === 'SAT' || today === 'SUN' ? 'MON' : today;
-  });
+  const [selectedDay, setSelectedDay] = useState<Day>(() =>
+    getDefaultSelectedDay()
+  );
 
   // 직접 입력 폼 (신규 추가 / 기존 수업 수정)
   const [isFormOpen, setIsFormOpen] = useState<boolean>(false);
@@ -169,66 +101,17 @@ export const TimetablePanel: React.FC<TimetablePanelProps> = ({
     buildingName: string;
     roomNumber: string;
   } | null>(null);
-  const [form, setForm] = useState<CourseFormState>(EMPTY_FORM);
+  const [form, setForm] = useState<CourseFormState>(EMPTY_COURSE_FORM);
   const [formError, setFormError] = useState<string | null>(null);
 
   // 전체 삭제 확인
   const [confirmClearOpen, setConfirmClearOpen] = useState<boolean>(false);
 
-  const visibleDays = useMemo<Day[]>(() => {
-    const base: Day[] = ['MON', 'TUE', 'WED', 'THU', 'FRI'];
-    if (courses.some((c) => c.day === 'SAT')) base.push('SAT');
-    if (courses.some((c) => c.day === 'SUN')) base.push('SUN');
-    return base;
-  }, [courses]);
-
-  const { startHour, endHour } = useMemo(() => {
-    let minH = 9;
-    let maxH = 18;
-    for (const c of courses) {
-      const s = Math.floor(timeToMinutes(c.startTime) / 60);
-      const e = Math.ceil(timeToMinutes(c.endTime) / 60);
-      if (s < minH) minH = s;
-      if (e > maxH) maxH = e;
-    }
-    return {
-      startHour: Math.max(7, minH),
-      endHour: Math.min(23, Math.max(minH + 4, maxH)),
-    };
-  }, [courses]);
-
-  const hours = useMemo(() => {
-    const arr: number[] = [];
-    for (let h = startHour; h < endHour; h += 1) arr.push(h);
-    return arr;
-  }, [startHour, endHour]);
-
-  const courseShadeMap = useMemo(() => {
-    const map = new Map<string, number>();
-    let idx = 0;
-    for (const c of courses) {
-      const key = c.name.trim();
-      if (!map.has(key)) {
-        map.set(key, idx % 6);
-        idx += 1;
-      }
-    }
-    return map;
-  }, [courses]);
-
-  const sortedBuildingNames = useMemo(() => {
-    const names = buildings.map((b) => b.name);
-    if (form.buildingName && !names.includes(form.buildingName)) {
-      return [form.buildingName, ...names];
-    }
-    return names;
-  }, [buildings, form.buildingName]);
-
   const openCreateForm = () => {
     setIsPasteOpen(false);
     setEditingCourseId(null);
     setEditingOriginals(null);
-    setForm({ ...EMPTY_FORM, day: selectedDay });
+    setForm({ ...EMPTY_COURSE_FORM, day: selectedDay });
     setFormError(null);
     setIsFormOpen(true);
   };
@@ -354,14 +237,6 @@ export const TimetablePanel: React.FC<TimetablePanelProps> = ({
     }
   };
 
-  const dayCourses = useMemo(
-    () =>
-      courses
-        .filter((c) => c.day === selectedDay)
-        .sort((a, b) => a.startTime.localeCompare(b.startTime)),
-    [courses, selectedDay]
-  );
-
   return (
     <aside className="artifact timetable-artifact" aria-label="내 시간표">
       <header className="artifact-header">
@@ -469,175 +344,21 @@ export const TimetablePanel: React.FC<TimetablePanelProps> = ({
             )}
 
             {isFormOpen && (
-              <form className="timetable-form" onSubmit={handleSubmitForm}>
-                <div className="timetable-form-head">
-                  <strong>
-                    {editingCourseId !== null ? '수업 수정' : '새 수업 추가'}
-                  </strong>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    onClick={closeForm}
-                    aria-label="입력 폼 닫기"
-                  >
-                    <Icon name="close" size={16} />
-                  </button>
-                </div>
-
-                {formError && (
-                  <p className="timetable-form-error" role="alert">
-                    {formError}
-                  </p>
-                )}
-
-                <label className="timetable-field">
-                  <span>과목명 *</span>
-                  <input
-                    type="text"
-                    value={form.name}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, name: e.target.value }))
-                    }
-                    placeholder="예: 소프트웨어공학"
-                    maxLength={100}
-                    required
-                  />
-                </label>
-
-                <div className="timetable-field-row timetable-field-row-3">
-                  <label className="timetable-field">
-                    <span>요일 *</span>
-                    <select
-                      value={form.day}
-                      onChange={(e) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          day: e.target.value as Day,
-                        }))
-                      }
-                    >
-                      {DAY_ORDER.map((d) => (
-                        <option key={d} value={d}>
-                          {DAY_LABELS[d]}요일
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="timetable-field">
-                    <span>시작 *</span>
-                    <input
-                      type="time"
-                      value={form.startTime}
-                      onChange={(e) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          startTime: e.target.value,
-                        }))
-                      }
-                      required
-                    />
-                  </label>
-                  <label className="timetable-field">
-                    <span>종료 *</span>
-                    <input
-                      type="time"
-                      value={form.endTime}
-                      onChange={(e) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          endTime: e.target.value,
-                        }))
-                      }
-                      required
-                    />
-                  </label>
-                </div>
-
-                <div className="timetable-field-row">
-                  <label className="timetable-field">
-                    <span>건물 (길안내 연결)</span>
-                    <select
-                      value={form.buildingName}
-                      onChange={(e) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          buildingName: e.target.value,
-                        }))
-                      }
-                    >
-                      <option value="">선택 안 함</option>
-                      {sortedBuildingNames.map((name) => (
-                        <option key={name} value={name}>
-                          {name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="timetable-field">
-                    <span>호실</span>
-                    <input
-                      type="text"
-                      value={form.roomNumber}
-                      onChange={(e) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          roomNumber: e.target.value,
-                        }))
-                      }
-                      placeholder="예: 5145"
-                    />
-                  </label>
-                </div>
-
-                <label className="timetable-field">
-                  <span>강의실 메모 (선택)</span>
-                  <input
-                    type="text"
-                    value={form.roomDescription}
-                    onChange={(e) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        roomDescription: e.target.value,
-                      }))
-                    }
-                    placeholder="예: 실습실, 교수님 연구실 옆"
-                  />
-                </label>
-
-                <div className="timetable-form-actions">
-                  {editingCourseId !== null && (
-                    <button
-                      type="button"
-                      className="timetable-btn-danger-ghost"
-                      disabled={saving}
-                      onClick={() => void handleDeleteCourse(editingCourseId)}
-                    >
-                      삭제
-                    </button>
-                  )}
-                  <div className="timetable-form-actions-right">
-                    <button
-                      type="button"
-                      className="timetable-btn-secondary"
-                      onClick={closeForm}
-                      disabled={saving}
-                    >
-                      취소
-                    </button>
-                    <button
-                      type="submit"
-                      className="timetable-btn-primary"
-                      disabled={saving}
-                    >
-                      {saving
-                        ? '저장 중...'
-                        : editingCourseId !== null
-                        ? '수정 저장'
-                        : '수업 등록'}
-                    </button>
-                  </div>
-                </div>
-              </form>
+              <CourseForm
+                isEditing={editingCourseId !== null}
+                form={form}
+                formError={formError}
+                saving={saving}
+                buildings={buildings}
+                onChangeForm={setForm}
+                onSubmit={handleSubmitForm}
+                onDelete={
+                  editingCourseId !== null
+                    ? () => void handleDeleteCourse(editingCourseId)
+                    : undefined
+                }
+                onClose={closeForm}
+              />
             )}
 
             <div className="timetable-toolbar">
@@ -715,185 +436,21 @@ export const TimetablePanel: React.FC<TimetablePanelProps> = ({
             ) : (
               <>
                 {/* PC 주간 시간표 그리드 */}
-                <div
-                  className={
-                    viewMode === 'grid'
-                      ? 'timetable-grid-wrap'
-                      : 'timetable-grid-wrap is-hidden'
-                  }
-                >
-                  <div
-                    className="timetable-grid-header"
-                    style={{
-                      gridTemplateColumns: `42px repeat(${visibleDays.length}, minmax(0, 1fr))`,
-                    }}
-                  >
-                    <span />
-                    {visibleDays.map((day) => (
-                      <strong key={day}>{DAY_LABELS[day]}</strong>
-                    ))}
-                  </div>
-                  <div
-                    className="timetable-grid-body"
-                    style={{
-                      gridTemplateColumns: `42px repeat(${visibleDays.length}, minmax(0, 1fr))`,
-                      height: `${hours.length * HOUR_HEIGHT_PX}px`,
-                    }}
-                  >
-                    <div className="timetable-time-col">
-                      {hours.map((h) => (
-                        <div
-                          key={h}
-                          className="timetable-time-slot"
-                          style={{ height: `${HOUR_HEIGHT_PX}px` }}
-                        >
-                          {String(h).padStart(2, '0')}
-                        </div>
-                      ))}
-                    </div>
-
-                    {visibleDays.map((day) => {
-                      const items = courses.filter((c) => c.day === day);
-                      return (
-                        <div key={day} className="timetable-day-col">
-                          {hours.map((h) => (
-                            <div
-                              key={h}
-                              className="timetable-hour-cell"
-                              style={{ height: `${HOUR_HEIGHT_PX}px` }}
-                            />
-                          ))}
-                          {items.map((course, idx) => {
-                            const startMin = timeToMinutes(course.startTime);
-                            const endMin = timeToMinutes(course.endTime);
-                            const top =
-                              ((startMin - startHour * 60) / 60) *
-                              HOUR_HEIGHT_PX;
-                            const height = Math.max(
-                              28,
-                              ((endMin - startMin) / 60) * HOUR_HEIGHT_PX - 2
-                            );
-                            const shadeIdx =
-                              courseShadeMap.get(course.name.trim()) ?? 0;
-                            return (
-                              <button
-                                key={course.id ?? `${day}-${idx}`}
-                                type="button"
-                                className={`timetable-course-block shade-${shadeIdx}`}
-                                style={{ top: `${top}px`, height: `${height}px` }}
-                                onClick={() => openEditForm(course)}
-                                title={`${course.name} (${course.startTime}~${course.endTime}) · ${formatCourseRoom(course)}`}
-                              >
-                                <strong className="timetable-block-name">
-                                  {course.name}
-                                </strong>
-                                <span className="timetable-block-room">
-                                  {formatCourseRoom(course)}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
+                <TimetableWeekGrid
+                  courses={courses}
+                  isVisible={viewMode === 'grid'}
+                  onSelectCourse={openEditForm}
+                />
 
                 {/* 모바일 기본 뷰 & PC 목록 뷰 */}
-                <div
-                  className={
-                    viewMode === 'list'
-                      ? 'timetable-list-wrap force-show'
-                      : 'timetable-list-wrap'
-                  }
-                >
-                  <div className="timetable-day-tabs" role="tablist">
-                    {DAY_ORDER.map((day) => {
-                      const count = courses.filter((c) => c.day === day).length;
-                      if (
-                        (day === 'SAT' || day === 'SUN') &&
-                        count === 0 &&
-                        selectedDay !== day
-                      ) {
-                        return null;
-                      }
-                      return (
-                        <button
-                          key={day}
-                          type="button"
-                          role="tab"
-                          aria-selected={selectedDay === day}
-                          className={
-                            selectedDay === day
-                              ? 'timetable-day-tab active'
-                              : 'timetable-day-tab'
-                          }
-                          onClick={() => setSelectedDay(day)}
-                        >
-                          <span>{DAY_LABELS[day]}</span>
-                          {count > 0 && <small>{count}</small>}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {dayCourses.length === 0 ? (
-                    <p className="timetable-day-empty">
-                      {DAY_LABELS[selectedDay]}요일에는 등록된 수업이 없어요.
-                    </p>
-                  ) : (
-                    <ul className="timetable-course-list">
-                      {dayCourses.map((course, idx) => {
-                        const badge = getLocationBadge(course);
-                        return (
-                          <li
-                            key={course.id ?? `${course.day}-${idx}`}
-                            className="timetable-course-row"
-                          >
-                            <div className="timetable-course-row-main">
-                              <span className="timetable-course-time">
-                                {course.startTime} ~ {course.endTime}
-                              </span>
-                              <strong>{course.name}</strong>
-                              <div className="timetable-course-meta">
-                                <span>{formatCourseRoom(course)}</span>
-                                <span
-                                  className={`timetable-loc-badge tone-${badge.tone}`}
-                                >
-                                  {badge.label}
-                                </span>
-                              </div>
-                            </div>
-                            {course.id !== null && (
-                              <div className="timetable-course-row-actions">
-                                <button
-                                  type="button"
-                                  className="icon-button"
-                                  onClick={() => openEditForm(course)}
-                                  aria-label={`${course.name} 수정`}
-                                  title="수정"
-                                >
-                                  <Icon name="edit" size={16} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="icon-button"
-                                  onClick={() =>
-                                    void handleDeleteCourse(course.id!)
-                                  }
-                                  aria-label={`${course.name} 삭제`}
-                                  title="삭제"
-                                >
-                                  <Icon name="trash" size={16} />
-                                </button>
-                              </div>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </div>
+                <TimetableDayList
+                  courses={courses}
+                  selectedDay={selectedDay}
+                  forceShow={viewMode === 'list'}
+                  onSelectDay={setSelectedDay}
+                  onEditCourse={openEditForm}
+                  onDeleteCourse={(courseId) => void handleDeleteCourse(courseId)}
+                />
               </>
             )}
 
