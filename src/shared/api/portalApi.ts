@@ -4,14 +4,11 @@ import {
   ConversationSummary,
   CreateConversationRequest,
   PortalErrorCode,
-  PortalErrorResponse,
   SendMessageRequest,
   SendMessageResponse,
   UserResponse,
 } from '../types/portal';
-import { getFirebaseIdToken } from './firebaseAuth';
-
-const DEFAULT_API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+import { createAuthorizedJsonClient } from './authFetch';
 
 export class PortalApiError extends Error {
   public readonly status: number;
@@ -48,53 +45,15 @@ export function getPortalErrorMessage(code: PortalErrorCode): string {
   }
 }
 
-async function requestAuthJson<T>(
-  path: string,
-  options?: RequestInit
-): Promise<T> {
-  const token = await getFirebaseIdToken();
-  if (!token) {
-    throw new PortalApiError(401, 'UNAUTHORIZED', 'Missing Firebase ID token');
-  }
-
-  const url = `${DEFAULT_API_BASE}${path}`;
-  let response: Response;
-
-  try {
-    const headers: Record<string, string> = {
-      Authorization: `Bearer ${token}`,
-      ...((options?.headers as Record<string, string> | undefined) || {}),
-    };
-    if (options?.body !== undefined) {
-      headers['Content-Type'] = 'application/json; charset=utf-8';
-    }
-    response = await fetch(url, { ...options, headers });
-  } catch (err) {
-    throw new PortalApiError(
-      500,
-      'INTERNAL_ERROR',
-      err instanceof Error ? err.message : 'Network error'
-    );
-  }
-
-  if (!response.ok) {
-    let parsedError: PortalErrorResponse | null = null;
-    try {
-      parsedError = (await response.json()) as PortalErrorResponse;
-    } catch {
-      // ignore JSON parse failure
-    }
-    const code: PortalErrorCode = parsedError?.error?.code || 'INTERNAL_ERROR';
-    const debugMsg = parsedError?.error?.message || `HTTP ${response.status}`;
-    throw new PortalApiError(response.status, code, debugMsg);
-  }
-
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  return (await response.json()) as T;
-}
+const requestAuthJson = createAuthorizedJsonClient<
+  PortalErrorCode,
+  PortalApiError
+>({
+  createError: (status, code, debugMessage) =>
+    new PortalApiError(status, code, debugMessage),
+  unauthorizedCode: 'UNAUTHORIZED',
+  internalErrorCode: 'INTERNAL_ERROR',
+});
 
 // GET /users/me (최초 호출 시 자동 회원가입)
 export async function fetchMe(): Promise<UserResponse> {
