@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { RouteMode } from '../../shared/types/api';
 import type { ChatArtifactPayload } from '../../shared/types/ui';
 import { Icon, type IconName } from '../../shared/ui/Icon';
+import { ChatMarkdown } from './ChatMarkdown';
 import { ComposerMetaBar } from './ComposerMetaBar';
 import { QuickPromptChips } from './QuickPromptChips';
 
@@ -225,7 +226,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                 A
               </span>
               <div className="assistant-body">
-                <p className="assistant-text">{msg.text}</p>
+                <ChatMarkdown text={msg.text} isError={msg.isError} />
 
                 {msg.canFallbackToMock && !useMock && (
                   <div className="assistant-fallback-row">
