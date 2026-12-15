@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useAuthSession } from '../features/auth/useAuthSession';
 import { createId } from '../features/chat-assistant/chatReplyFormatters';
 import { useRouteUiStore } from '../shared/store/useRouteUiStore';
@@ -6,16 +6,39 @@ import { useWorkspaceUiStore } from '../shared/store/useWorkspaceUiStore';
 import { Icon } from '../shared/ui/Icon';
 import { ChatMessage, ChatPanel } from '../widgets/chat-panel/ChatPanel';
 import { NavSidebar } from '../widgets/nav-sidebar/NavSidebar';
-import { PortalArtifactPanel } from '../widgets/portal-artifact/PortalArtifactPanel';
-import { TimetablePanel } from '../widgets/timetable-panel/TimetablePanel';
 import {
   LIVE_SUGGESTIONS,
   MOCK_SUGGESTIONS,
   PORTAL_NOTICE_ITEMS,
 } from './guide-workspace/constants';
-import { MapArtifactPanel } from './guide-workspace/MapArtifactPanel';
 import { useMapNavigation } from './guide-workspace/useMapNavigation';
 import { useWorkspaceChat } from './guide-workspace/useWorkspaceChat';
+
+const MapArtifactPanel = lazy(() =>
+  import('./guide-workspace/MapArtifactPanel').then((m) => ({
+    default: m.MapArtifactPanel,
+  }))
+);
+const PortalArtifactPanel = lazy(() =>
+  import('../widgets/portal-artifact/PortalArtifactPanel').then((m) => ({
+    default: m.PortalArtifactPanel,
+  }))
+);
+const TimetablePanel = lazy(() =>
+  import('../widgets/timetable-panel/TimetablePanel').then((m) => ({
+    default: m.TimetablePanel,
+  }))
+);
+
+const ArtifactLoadingFallback: React.FC = () => (
+  <aside className="artifact" aria-busy="true" aria-label="패널 불러오는 중">
+    <header className="artifact-header">
+      <div>
+        <h2>불러오는 중...</h2>
+      </div>
+    </header>
+  </aside>
+);
 
 export const GuideWorkspacePage: React.FC = () => {
   const useMock = useRouteUiStore((s) => s.useMock);
@@ -225,53 +248,57 @@ export const GuideWorkspacePage: React.FC = () => {
         onSignIn={() => void auth.handleSignIn()}
       />
 
-      {artifact === 'map' && (
-        <MapArtifactPanel
-          mapInfo={mapNav.mapInfo}
-          buildings={mapNav.buildings}
-          landmarks={mapNav.landmarks}
-          routeResult={mapNav.routeResult}
-          selectedBuilding={mapNav.selectedBuilding}
-          hasServerError={mapNav.hasServerError}
-          displayedArtifactError={mapNav.displayedArtifactError}
-          onClose={closeArtifact}
-          onCloseBuildingDetail={() => mapNav.setSelectedBuilding(null)}
-          onSelectFrom={(place) =>
-            void mapNav.applyEndpointSelection(place, 'FROM')
-          }
-          onSelectTo={(place) =>
-            void mapNav.applyEndpointSelection(place, 'TO')
-          }
-          onSwapPlaces={() => void mapNav.handleSwapPlaces()}
-          onRetryConnection={() => void mapNav.loadMapAndBuildings()}
-          onFallbackToMock={mapNav.handleFallbackToMock}
-          onMapPixelClick={mapNav.handleMapPixelClick}
-          onSelectBuilding={mapNav.handleSelectBuildingOnMap}
-          onSetBuildingAsEndpoint={(id, name, target) =>
-            void mapNav.handleSetBuildingAsEndpoint(id, name, target)
-          }
-        />
-      )}
+      {artifact !== null && (
+        <Suspense fallback={<ArtifactLoadingFallback />}>
+          {artifact === 'map' && (
+            <MapArtifactPanel
+              mapInfo={mapNav.mapInfo}
+              buildings={mapNav.buildings}
+              landmarks={mapNav.landmarks}
+              routeResult={mapNav.routeResult}
+              selectedBuilding={mapNav.selectedBuilding}
+              hasServerError={mapNav.hasServerError}
+              displayedArtifactError={mapNav.displayedArtifactError}
+              onClose={closeArtifact}
+              onCloseBuildingDetail={() => mapNav.setSelectedBuilding(null)}
+              onSelectFrom={(place) =>
+                void mapNav.applyEndpointSelection(place, 'FROM')
+              }
+              onSelectTo={(place) =>
+                void mapNav.applyEndpointSelection(place, 'TO')
+              }
+              onSwapPlaces={() => void mapNav.handleSwapPlaces()}
+              onRetryConnection={() => void mapNav.loadMapAndBuildings()}
+              onFallbackToMock={mapNav.handleFallbackToMock}
+              onMapPixelClick={mapNav.handleMapPixelClick}
+              onSelectBuilding={mapNav.handleSelectBuildingOnMap}
+              onSetBuildingAsEndpoint={(id, name, target) =>
+                void mapNav.handleSetBuildingAsEndpoint(id, name, target)
+              }
+            />
+          )}
 
-      {artifact === 'notice' && (
-        <PortalArtifactPanel
-          items={PORTAL_NOTICE_ITEMS}
-          cards={activeCards}
-          title={activeCardsTitle}
-          onClose={closeArtifact}
-          onSelectPrompt={(prompt) => void chat.handleSendMessage(prompt)}
-        />
-      )}
+          {artifact === 'notice' && (
+            <PortalArtifactPanel
+              items={PORTAL_NOTICE_ITEMS}
+              cards={activeCards}
+              title={activeCardsTitle}
+              onClose={closeArtifact}
+              onSelectPrompt={(prompt) => void chat.handleSendMessage(prompt)}
+            />
+          )}
 
-      {artifact === 'timetable' && (
-        <TimetablePanel
-          isAuthenticated={auth.currentUser !== null}
-          authLoading={auth.authLoading}
-          buildings={mapNav.buildings}
-          onSignIn={() => void auth.handleSignIn()}
-          onClose={closeArtifact}
-          onOpenRouteOnMap={mapNav.handleOpenNextCourseRoute}
-        />
+          {artifact === 'timetable' && (
+            <TimetablePanel
+              isAuthenticated={auth.currentUser !== null}
+              authLoading={auth.authLoading}
+              buildings={mapNav.buildings}
+              onSignIn={() => void auth.handleSignIn()}
+              onClose={closeArtifact}
+              onOpenRouteOnMap={mapNav.handleOpenNextCourseRoute}
+            />
+          )}
+        </Suspense>
       )}
 
       {isLogoutConfirmOpen && (

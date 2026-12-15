@@ -8,6 +8,35 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss()],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            const normalized = id.replace(/\\/g, '/');
+            if (!normalized.includes('node_modules')) return undefined;
+            if (
+              normalized.includes('/firebase/') ||
+              normalized.includes('/@firebase/')
+            ) {
+              return 'firebase';
+            }
+            if (normalized.includes('/leaflet/')) {
+              return 'leaflet';
+            }
+            if (
+              normalized.includes('/react/') ||
+              normalized.includes('/react-dom/') ||
+              normalized.includes('/scheduler/') ||
+              normalized.includes('/@tanstack/') ||
+              normalized.includes('/zustand/')
+            ) {
+              return 'react-vendor';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     server: {
       port: 5173,
       proxy: {
