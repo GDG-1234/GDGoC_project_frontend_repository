@@ -5,12 +5,9 @@ import {
   NextCourseResponse,
   ParseTimetableResponse,
   TimetableErrorCode,
-  TimetableErrorResponse,
   TimetableResponse,
 } from '../types/timetable';
-import { getFirebaseIdToken } from './firebaseAuth';
-
-const DEFAULT_API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+import { createAuthorizedJsonClient } from './authFetch';
 
 export class TimetableApiError extends Error {
   public readonly status: number;
@@ -43,53 +40,15 @@ export function getTimetableErrorMessage(code: TimetableErrorCode): string {
   }
 }
 
-async function requestTimetableJson<T>(
-  path: string,
-  options?: RequestInit
-): Promise<T> {
-  const token = await getFirebaseIdToken();
-  if (!token) {
-    throw new TimetableApiError(401, 'UNAUTHORIZED', 'Missing Firebase ID token');
-  }
-
-  const url = `${DEFAULT_API_BASE}${path}`;
-  let response: Response;
-
-  try {
-    const headers: Record<string, string> = {
-      Authorization: `Bearer ${token}`,
-      ...((options?.headers as Record<string, string> | undefined) || {}),
-    };
-    if (options?.body !== undefined) {
-      headers['Content-Type'] = 'application/json; charset=utf-8';
-    }
-    response = await fetch(url, { ...options, headers });
-  } catch (err) {
-    throw new TimetableApiError(
-      500,
-      'INTERNAL_ERROR',
-      err instanceof Error ? err.message : 'Network error'
-    );
-  }
-
-  if (!response.ok) {
-    let parsedError: TimetableErrorResponse | null = null;
-    try {
-      parsedError = (await response.json()) as TimetableErrorResponse;
-    } catch {
-      // ignore JSON parse failure
-    }
-    const code: TimetableErrorCode = parsedError?.error?.code || 'INTERNAL_ERROR';
-    const debugMsg = parsedError?.error?.message || `HTTP ${response.status}`;
-    throw new TimetableApiError(response.status, code, debugMsg);
-  }
-
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  return (await response.json()) as T;
-}
+const requestTimetableJson = createAuthorizedJsonClient<
+  TimetableErrorCode,
+  TimetableApiError
+>({
+  createError: (status, code, debugMessage) =>
+    new TimetableApiError(status, code, debugMessage),
+  unauthorizedCode: 'UNAUTHORIZED',
+  internalErrorCode: 'INTERNAL_ERROR',
+});
 
 // GET /timetables/me
 export async function fetchMyTimetable(): Promise<TimetableResponse> {
