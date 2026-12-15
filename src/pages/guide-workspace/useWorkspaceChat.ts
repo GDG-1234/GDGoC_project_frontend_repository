@@ -313,9 +313,15 @@ export function useWorkspaceChat({
         ]);
         updateRemainingToday(currentUser.id, res.remainingToday);
 
-        if (assistantMsg.artifact) {
-          registerArtifact(assistantMsg.artifact);
-          mapNav.handleOpenArtifact(assistantMsg.artifact);
+        const responseArtifacts =
+          assistantMsg.artifacts && assistantMsg.artifacts.length > 0
+            ? assistantMsg.artifacts
+            : assistantMsg.artifact
+              ? [assistantMsg.artifact]
+              : [];
+        responseArtifacts.forEach((item) => registerArtifact(item));
+        if (responseArtifacts[0]) {
+          mapNav.handleOpenArtifact(responseArtifacts[0]);
         }
 
         void invalidateConversationsCache();
