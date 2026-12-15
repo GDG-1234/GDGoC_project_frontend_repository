@@ -11,14 +11,16 @@ import {
   RouteResponse,
   StepAction,
 } from '../types/api';
-import {
-  calculateMockRoute,
-  filterMockPlaces,
-  findNearestMockPlace,
-  MOCK_BUILDING_DETAILS,
-  MOCK_BUILDINGS,
-  MOCK_MAP_INFO,
-} from '../data/mockApiV1Data';
+
+type MockApiV1Module = typeof import('../data/mockApiV1Data');
+let mockModulePromise: Promise<MockApiV1Module> | null = null;
+
+function loadMockApiV1Data(): Promise<MockApiV1Module> {
+  if (!mockModulePromise) {
+    mockModulePromise = import('../data/mockApiV1Data');
+  }
+  return mockModulePromise;
+}
 
 const DEFAULT_API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1';
 
@@ -111,6 +113,7 @@ async function requestJson<T>(
 // 1. GET /map
 export async function fetchMapInfo(): Promise<MapInfoResponse> {
   if (runtimeUseMock) {
+    const { MOCK_MAP_INFO } = await loadMockApiV1Data();
     return MOCK_MAP_INFO;
   }
   return requestJson<MapInfoResponse>('/map');
@@ -124,6 +127,7 @@ export async function searchPlaces(params: {
   limit?: number;
 }): Promise<PlaceListResponse> {
   if (runtimeUseMock) {
+    const { filterMockPlaces } = await loadMockApiV1Data();
     return filterMockPlaces(params);
   }
   const search = new URLSearchParams({ q: params.q });
@@ -144,6 +148,7 @@ export async function fetchNearestPlace(params: {
   floor?: number;
 }): Promise<NearestPlaceResponse> {
   if (runtimeUseMock) {
+    const { findNearestMockPlace } = await loadMockApiV1Data();
     const found = findNearestMockPlace(params);
     if (!found) {
       throw new ApiClientError(
@@ -171,6 +176,7 @@ export async function calculateRoute(
   body: RouteRequest
 ): Promise<RouteResponse> {
   if (runtimeUseMock) {
+    const { calculateMockRoute } = await loadMockApiV1Data();
     try {
       return calculateMockRoute(body);
     } catch (err: unknown) {
@@ -195,6 +201,7 @@ export async function calculateRoute(
 // 5. GET /buildings
 export async function fetchBuildings(): Promise<BuildingListResponse> {
   if (runtimeUseMock) {
+    const { MOCK_BUILDINGS } = await loadMockApiV1Data();
     return { items: MOCK_BUILDINGS };
   }
   return requestJson<BuildingListResponse>('/buildings');
@@ -205,6 +212,7 @@ export async function fetchBuildingDetail(
   buildingId: number
 ): Promise<BuildingDetailResponse> {
   if (runtimeUseMock) {
+    const { MOCK_BUILDING_DETAILS } = await loadMockApiV1Data();
     const detail = MOCK_BUILDING_DETAILS[buildingId];
     if (!detail) {
       throw new ApiClientError(

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   createId,
   formatRouteReply,
@@ -14,11 +14,11 @@ import {
   useBuildingsQuery,
   useMapInfoQuery,
 } from '../../shared/api/useMapQueries';
-import { MOCK_MAP_INFO, MOCK_PLACES } from '../../shared/data/mockApiV1Data';
 import { useRouteUiStore } from '../../shared/store/useRouteUiStore';
 import { useWorkspaceUiStore } from '../../shared/store/useWorkspaceUiStore';
 import type {
   BuildingDetailResponse,
+  MapInfoResponse,
   PlaceSummary,
   RouteMode,
   RouteResponse,
@@ -27,6 +27,15 @@ import type { NextCourseResponse } from '../../shared/types/timetable';
 import type { ChatArtifactPayload } from '../../shared/types/ui';
 import type { ChatMessage } from '../../widgets/chat-panel/ChatPanel';
 import { MOCK_SUGGESTIONS } from './constants';
+
+const DEFAULT_MAP_INFO: MapInfoResponse = {
+  imageUrl: '/static/map/campus.webp',
+  width: 3000,
+  height: 5333,
+  defaultCenter: { x: 1100, y: 2600 },
+  minZoom: -3,
+  maxZoom: 1,
+};
 
 export type AppendAssistantMessageFn = (
   text: string,
@@ -75,7 +84,7 @@ export function useMapNavigation({
 
   const mapInfoQuery = useMapInfoQuery(useMock);
   const buildingsQuery = useBuildingsQuery(useMock);
-  const mapInfo = mapInfoQuery.data ?? MOCK_MAP_INFO;
+  const mapInfo = mapInfoQuery.data ?? DEFAULT_MAP_INFO;
   const buildings = buildingsQuery.data ?? [];
   const mapLoadError = mapInfoQuery.error ?? buildingsQuery.error;
 
@@ -84,14 +93,30 @@ export function useMapNavigation({
   const [selectedBuilding, setSelectedBuilding] =
     useState<BuildingDetailResponse | null>(null);
   const [routeResult, setRouteResult] = useState<RouteResponse | null>(null);
+  const [mockLandmarks, setMockLandmarks] = useState<PlaceSummary[]>([]);
 
   const requestIdRef = useRef(0);
 
-  const landmarks: PlaceSummary[] = useMock
-    ? MOCK_PLACES.filter(
-        (p) => p.category === 'LANDMARK' || p.category === 'ENTRANCE'
-      )
-    : [];
+  useEffect(() => {
+    if (!useMock) {
+      setMockLandmarks([]);
+      return;
+    }
+    let cancelled = false;
+    void import('../../shared/data/mockApiV1Data').then(({ MOCK_PLACES }) => {
+      if (cancelled) return;
+      setMockLandmarks(
+        MOCK_PLACES.filter(
+          (p) => p.category === 'LANDMARK' || p.category === 'ENTRANCE'
+        )
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [useMock]);
+
+  const landmarks: PlaceSummary[] = useMock ? mockLandmarks : [];
 
   const displayedArtifactError =
     artifactError ??
