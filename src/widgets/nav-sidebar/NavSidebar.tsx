@@ -15,6 +15,7 @@ interface NavSidebarProps {
   recentItems: SidebarHistoryItem[];
   conversations: ConversationSummary[];
   activeConversationId: number | null;
+  deletingConversationIds?: ReadonlySet<number>;
   user: UserResponse | null;
   authLoading: boolean;
   useMock: boolean;
@@ -46,6 +47,7 @@ export const NavSidebar: React.FC<NavSidebarProps> = ({
   recentItems,
   conversations,
   activeConversationId,
+  deletingConversationIds,
   user,
   authLoading,
   useMock,
@@ -145,40 +147,47 @@ export const NavSidebar: React.FC<NavSidebarProps> = ({
             conversations.length === 0 ? (
               <span className="history-empty">아직 저장된 대화가 없어요</span>
             ) : (
-              conversations.map((conv) => (
-                <div
-                  key={conv.id}
-                  className={
-                    activeConversationId === conv.id
-                      ? 'history-row active'
-                      : 'history-row'
-                  }
-                >
-                  <button
-                    type="button"
-                    className="history-select-btn"
-                    onClick={() => {
-                      onSelectConversation(conv.id);
-                      onCloseMobile?.();
-                    }}
-                    title={conv.title}
+              conversations.map((conv) => {
+                const isDeleting = deletingConversationIds?.has(conv.id) ?? false;
+                return (
+                  <div
+                    key={conv.id}
+                    className={
+                      activeConversationId === conv.id
+                        ? 'history-row active'
+                        : 'history-row'
+                    }
                   >
-                    {conv.title}
-                  </button>
-                  <button
-                    type="button"
-                    className="history-delete-btn"
-                    aria-label={`${conv.title} 대화 삭제`}
-                    title="대화 삭제"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDeleteConversation(conv.id);
-                    }}
-                  >
-                    <Icon name="trash" size={14} />
-                  </button>
-                </div>
-              ))
+                    <button
+                      type="button"
+                      className="history-select-btn"
+                      disabled={isDeleting}
+                      onClick={() => {
+                        onSelectConversation(conv.id);
+                        onCloseMobile?.();
+                      }}
+                      title={conv.title}
+                    >
+                      {conv.title}
+                    </button>
+                    <button
+                      type="button"
+                      className="history-delete-btn"
+                      disabled={isDeleting}
+                      aria-busy={isDeleting || undefined}
+                      aria-label={`${conv.title} 대화 삭제`}
+                      title={isDeleting ? '삭제 중...' : '대화 삭제'}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (isDeleting) return;
+                        onDeleteConversation(conv.id);
+                      }}
+                    >
+                      <Icon name="trash" size={14} />
+                    </button>
+                  </div>
+                );
+              })
             )
           ) : recentItems.length === 0 ? (
             <span className="history-empty">로그인하면 대화가 저장돼요</span>

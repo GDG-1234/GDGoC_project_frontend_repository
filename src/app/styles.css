@@ -1909,6 +1909,12 @@ button {
   background: rgba(220, 38, 38, 0.08);
 }
 
+.history-row .history-delete-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
 .auth-cta-bar {
   display: flex;
   flex-direction: column;
