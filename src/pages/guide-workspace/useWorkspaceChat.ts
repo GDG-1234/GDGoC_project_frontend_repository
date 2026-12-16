@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createId } from '../../features/chat-assistant/chatReplyFormatters';
 import { buildArtifactsFromCards } from '../../features/chat-assistant/navigationCards';
 import {
@@ -89,12 +89,21 @@ export function useWorkspaceChat({
   >(null);
   const [isLoadingConversation, setIsLoadingConversation] =
     useState<boolean>(false);
+  const [deletingConversationIds, setDeletingConversationIds] = useState<
+    ReadonlySet<number>
+  >(() => new Set());
 
   const conversationsQuery = useConversationsQuery(currentUser !== null);
   const conversations = currentUser ? (conversationsQuery.data ?? []) : [];
   const deleteConversationMutation = useDeleteConversationMutation();
 
   const chatSessionVersionRef = useRef(0);
+  const activeConversationIdRef = useRef<number | null>(null);
+  const deletingIdsRef = useRef<Set<number>>(new Set());
+
+  useEffect(() => {
+    activeConversationIdRef.current = activeConversationId;
+  }, [activeConversationId]);
 
   const resetChatSession = useCallback(
     (opts?: { clearMessages?: boolean }) => {
@@ -185,22 +194,40 @@ export function useWorkspaceChat({
     }
   };
 
+  const clearDeletedActiveConversation = (convId: number) => {
+    if (activeConversationIdRef.current !== convId) return;
+    resetChatSession({ clearMessages: true });
+    mapNav.clearNavigationView();
+    clearActiveArtifactView({
+      closeArtifactPanel: artifact === 'notice' || artifact === 'map',
+    });
+  };
+
   const handleDeleteConversation = async (convId: number) => {
+    if (deletingIdsRef.current.has(convId)) return;
+    deletingIdsRef.current.add(convId);
+    setDeletingConversationIds(new Set(deletingIdsRef.current));
+
     try {
       await deleteConversationMutation.mutateAsync(convId);
-      if (activeConversationId === convId) {
-        resetChatSession({ clearMessages: true });
-        mapNav.clearNavigationView();
-        clearActiveArtifactView({
-          closeArtifactPanel: artifact === 'notice' || artifact === 'map',
-        });
-      }
+      clearDeletedActiveConversation(convId);
     } catch (err) {
+      if (
+        err instanceof PortalApiError &&
+        err.code === 'CONVERSATION_NOT_FOUND'
+      ) {
+        clearDeletedActiveConversation(convId);
+        void invalidateConversationsCache();
+        return;
+      }
       const msg =
         err instanceof PortalApiError
           ? err.message
           : '대화를 삭제하지 못했어요.';
       appendAssistantMessage(msg, { isError: true });
+    } finally {
+      deletingIdsRef.current.delete(convId);
+      setDeletingConversationIds(new Set(deletingIdsRef.current));
     }
   };
 
@@ -361,6 +388,7 @@ export function useWorkspaceChat({
     conversations,
     activeConversationId,
     isLoadingConversation,
+    deletingConversationIds,
     resetChatSession,
     selectSection,
     handleSelectConversation,

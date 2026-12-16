@@ -142,6 +142,7 @@ export const GuideWorkspacePage: React.FC = () => {
           recentItems={recentItems}
           conversations={chat.conversations}
           activeConversationId={chat.activeConversationId}
+          deletingConversationIds={chat.deletingConversationIds}
           user={auth.currentUser}
           authLoading={auth.authLoading}
           useMock={useMock}
@@ -193,6 +194,7 @@ export const GuideWorkspacePage: React.FC = () => {
             recentItems={recentItems}
             conversations={chat.conversations}
             activeConversationId={chat.activeConversationId}
+            deletingConversationIds={chat.deletingConversationIds}
             user={auth.currentUser}
             authLoading={auth.authLoading}
             useMock={useMock}
